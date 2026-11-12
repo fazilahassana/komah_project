@@ -9,12 +9,14 @@ class GradientButton extends StatelessWidget {
     required this.textStyle,
     required this.onPressed,
     this.isLoading = false,
+    this.icon, // opsional: ikon panah (→) untuk tombol KOMAH
   });
 
   final String text;
   final TextStyle textStyle;
   final VoidCallback onPressed;
   final bool isLoading;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -48,7 +50,16 @@ class GradientButton extends StatelessWidget {
                       color: AppColors.white,
                     ),
                   )
-                : Text(text, style: textStyle),
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(text, style: textStyle),
+                      if (icon != null) ...[
+                        const SizedBox(width: AppSpacing.sm),
+                        Icon(icon, color: textStyle.color, size: 22),
+                      ],
+                    ],
+                  ),
           ),
         ),
       ),

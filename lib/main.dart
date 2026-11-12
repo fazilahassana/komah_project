@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'theme/app_colors.dart';
-import 'routes/app_routes.dart';
+import 'routes/app_routes.dart'; 
 
 void main() {
   runApp(const KomahApp());
@@ -27,6 +27,7 @@ class KomahApp extends StatelessWidget {
       // [NAVIGATION] Named route
       initialRoute: AppRoutes.splash,
       routes: AppRoutes.routes,
+      onGenerateRoute: AppRoutes.onGenerateRoute,
     );
   }
 }

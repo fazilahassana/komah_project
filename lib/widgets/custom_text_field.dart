@@ -18,6 +18,9 @@ class CustomTextField extends StatelessWidget {
     this.enabled = true,
     this.textInputAction,
     this.onFieldSubmitted,
+    this.maxLines = 1,
+    this.readOnly = false,
+    this.borderWidth = AppSpacing.inputBorderWidth,
   });
 
   final TextEditingController controller;
@@ -32,11 +35,14 @@ class CustomTextField extends StatelessWidget {
   final bool enabled;
   final TextInputAction? textInputAction;
   final ValueChanged<String>? onFieldSubmitted;
+  final int maxLines;
+  final bool readOnly;
+  final double borderWidth;
 
   OutlineInputBorder _border(Color? color) => OutlineInputBorder(
         borderRadius: BorderRadius.circular(AppSpacing.inputRadius),
         borderSide: color != null
-            ? BorderSide(color: color, width: AppSpacing.inputBorderWidth)
+            ? BorderSide(color: color, width: borderWidth)
             : BorderSide.none,
       );
 
@@ -50,6 +56,8 @@ class CustomTextField extends StatelessWidget {
       textInputAction: textInputAction,
       onFieldSubmitted: onFieldSubmitted,
       validator: validator,
+      maxLines: maxLines,
+      readOnly: readOnly,
       style: GoogleFonts.poppins(
         fontSize: 16,
         fontWeight: FontWeight.w400,

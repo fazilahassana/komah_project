@@ -55,7 +55,7 @@ class LandingPage extends StatelessWidget {
                     ),
                     const SizedBox(width: 4),
                     // Brand text
-                    Text('KOMah', style: AppTextStyles.logoBrand),
+                    Text('KOMAH', style: AppTextStyles.logoBrand),
                   ],
                 ),
               ),
@@ -119,7 +119,7 @@ class LandingPage extends StatelessWidget {
                   horizontal: AppSpacing.screenHorizontalPadding,
                 ),
                 child: Text(
-                  'Driver KOMah mahasiswa juga ngerti jadwal kelas, ngerti isi dompet kamu',
+                  'Driver KOMAH mahasiswa juga ngerti jadwal kelas, ngerti isi dompet kamu',
                   style: AppTextStyles.bodyDescription,
                 ),
               ),

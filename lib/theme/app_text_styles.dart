@@ -89,4 +89,30 @@ class AppTextStyles {
     height: 21 / 14,
     color: AppColors.accent,
   );
+
+    // ── KOMAH Modul 1 (Plus Jakarta Sans, sesuai design system) ──
+  static TextStyle screenTitle = GoogleFonts.plusJakartaSans(
+    fontWeight: FontWeight.w800, fontSize: 24, color: AppColors.textPrimary);
+
+  static TextStyle screenSubtitle = GoogleFonts.plusJakartaSans(
+    fontWeight: FontWeight.w400, fontSize: 14, height: 1.5,
+    color: AppColors.textSecondary);
+
+  static TextStyle fieldLabel = GoogleFonts.plusJakartaSans(
+    fontWeight: FontWeight.w600, fontSize: 14, color: AppColors.textPrimary);
+
+  static TextStyle cardTitle = GoogleFonts.plusJakartaSans(
+    fontWeight: FontWeight.w700, fontSize: 16, color: AppColors.textPrimary);
+
+  static TextStyle detailLabel = GoogleFonts.plusJakartaSans(
+    fontWeight: FontWeight.w400, fontSize: 12, color: AppColors.textSecondary);
+
+  static TextStyle detailValue = GoogleFonts.plusJakartaSans(
+    fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.textPrimary);
+
+  static TextStyle buttonText = GoogleFonts.plusJakartaSans(
+    fontWeight: FontWeight.w700, fontSize: 18, color: AppColors.white);
+
+  static TextStyle errorText = GoogleFonts.plusJakartaSans(
+    fontWeight: FontWeight.w500, fontSize: 12, color: AppColors.error);
 }

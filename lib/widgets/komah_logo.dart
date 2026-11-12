@@ -41,7 +41,7 @@ class KomahLogo extends StatelessWidget {
             children: [
               const TextSpan(text: 'KOM'),
               TextSpan(
-                text: 'ah',
+                text: 'AH',
                 style: AppTextStyles.logoBrand.copyWith(
                   color: AppColors.accent,
                 ),

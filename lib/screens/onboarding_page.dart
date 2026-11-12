@@ -212,7 +212,7 @@ class _HeroSlide extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Driver KOMah mahasiswa juga ngerti jadwal kelas, '
+            'Driver KOMAH mahasiswa juga ngerti jadwal kelas, '
             'ngerti isi dompet kamu.',
             style: AppTextStyles.bodyDescription.copyWith(
               fontSize: 14,

@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../routes/app_routes.dart';
 import '../widgets/komah_logo.dart';
 
-/// Splash Screen KOMah: tampil 3 detik lalu pindah ke Onboarding.
+/// Splash Screen KOMAH: tampil 3 detik lalu pindah ke Onboarding.
 class SplashPage extends StatefulWidget {
   const SplashPage({super.key});
 
