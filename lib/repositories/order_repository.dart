@@ -1,28 +1,39 @@
 import '../models/order.dart';
 
-// [REPOSITORY] Repository dummy (data di memori).
+// [REPOSITORY] Repository dummy (data di memori, tanpa backend).
+// Nanti diganti pemanggilan API tanpa mengubah layar.
 class OrderRepository {
   static final OrderRepository _instance = OrderRepository._();
   factory OrderRepository() => _instance;
   OrderRepository._();
 
-  int _counter = 123;
+  int _counter = 123; // nomor pesanan
   int _nextId = 1;
   final List<Order> _orders = [];
 
+  // Semua pesanan, terbaru di atas.
   List<Order> get orders => List.unmodifiable(_orders.reversed);
 
+  // Aktif: belum selesai dan belum dibatalkan.
   List<Order> get activeOrders => orders
       .where((o) =>
           o.progress != OrderProgress.done &&
           o.progress != OrderProgress.cancelled)
       .toList();
 
+  // Riwayat: selesai atau dibatalkan.
   List<Order> get historyOrders => orders
       .where((o) =>
           o.progress == OrderProgress.done ||
           o.progress == OrderProgress.cancelled)
       .toList();
+
+  Order? findById(int id) {
+    for (final o in _orders) {
+      if (o.id == id) return o;
+    }
+    return null;
+  }
 
   // [FR-01] Membuat pesanan. Mengembalikan Order yang sudah tersimpan.
   Future<Order> createOrder(Order order) async {
@@ -40,30 +51,32 @@ class OrderRepository {
     return saved;
   }
 
-  // [FR-02] Ubah detail, ditolak jika sudah diterima driver.
-  Future<Order> updateOrder(
-    int id, {
-    required String pickup,
-    required String destination,
-    required String note,
-  }) async {
+  // [FR-02] Ubah pesanan. Ditolak jika sudah diterima driver.
+  // Mengganti isi pesanan dengan [edited] (field sistem tetap).
+  Future<Order> updateOrder(Order edited) async {
     await Future.delayed(const Duration(seconds: 1));
-    final i = _orders.indexWhere((o) => o.id == id);
+    final i = _orders.indexWhere((o) => o.id == edited.id);
     if (i < 0) throw Exception('Pesanan tidak ditemukan.');
     if (!_orders[i].canEdit) {
       throw Exception('Pesanan sudah diterima driver dan tidak bisa diubah.');
     }
     final updated = _orders[i].copyWith(
-      pickup: pickup,
-      destination: destination,
-      note: note,
+      pickup: edited.pickup,
+      destination: edited.destination,
+      note: edited.note,
+      canteen: edited.canteen,
+      menu: edited.menu,
+      foodEstimate: edited.foodEstimate,
+      itemCategory: edited.itemCategory,
+      photo: edited.photo,
+      photoPath: edited.photoPath,
       updatedAt: DateTime.now(),
     );
     _orders[i] = updated;
     return updated;
   }
 
-  // [FR-03] Batalkan (soft delete).
+  // [FR-03] Batalkan (soft delete): data tetap ada di riwayat.
   Future<Order> cancelOrder(int id, String reason) async {
     await Future.delayed(const Duration(seconds: 1));
     final i = _orders.indexWhere((o) => o.id == id);
@@ -80,7 +93,7 @@ class OrderRepository {
     return cancelled;
   }
 
-  // [FR-04] Simulasi driver: maju ke status berikutnya.
+  // [FR-04] Simulasi driver: maju ke status berikutnya (untuk demo).
   Future<Order> advanceStatus(int id) async {
     final i = _orders.indexWhere((o) => o.id == id);
     if (i < 0) throw Exception('Pesanan tidak ditemukan.');

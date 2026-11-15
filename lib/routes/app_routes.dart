@@ -1,18 +1,18 @@
 import 'package:flutter/material.dart';
+import '../models/order.dart';
 import '../screens/splash_page.dart';
 import '../screens/onboarding_page.dart';
 import '../screens/login_page.dart';
 import '../screens/register_page.dart';
 import '../screens/home_page.dart';
-import '../models/order.dart';
 import '../screens/select_service_page.dart';
 import '../screens/order_form_page.dart';
 import '../screens/order_confirmation_page.dart';
 import '../screens/processing_page.dart';
 import '../screens/order_success_page.dart';
-import '../screens/order_detail_page.dart';
-import '../screens/order_edit_page.dart';
 import '../screens/orders_page.dart';
+import '../screens/order_detail_page.dart';
+import '../screens/order_cancel_page.dart';
 
 class AppRoutes {
   AppRoutes._();
@@ -23,15 +23,16 @@ class AppRoutes {
   static const String register = '/register';
   static const String home = '/home';
 
-    // ── Modul 1: Pemesanan ──
+  // ── Modul 1: Pemesanan ──
   static const String selectService = '/select-service';
   static const String orderForm = '/order-form';
+  static const String orderEdit = '/order-edit';
   static const String orderConfirmation = '/order-confirmation';
   static const String processing = '/processing';
   static const String orderSuccess = '/order-success';
-  static const String orderDetail = '/order-detail';
-  static const String orderEdit = '/order-edit';
   static const String orders = '/orders';
+  static const String orderDetail = '/order-detail';
+  static const String orderCancel = '/order-cancel';
 
   static Map<String, WidgetBuilder> get routes => {
         splash: (_) => const SplashPage(),
@@ -41,60 +42,62 @@ class AppRoutes {
         home: (_) => const HomePage(),
       };
 
-        // [NAVIGATION] Route yang membawa data lewat arguments.
-  // Dipanggil Flutter hanya jika nama route tidak ada di tabel `routes`.
+  // [NAVIGATION] Route yang membawa data lewat arguments.
   static Route<dynamic>? onGenerateRoute(RouteSettings settings) {
     switch (settings.name) {
       case selectService:
-        return _page(const SelectServicePage(), settings);
+        return _page<void>(const SelectServicePage(), settings);
 
       case orderForm:
-        // Menerima: String (layanan, form baru) atau Order (dari tombol Ubah).
+        // String = layanan (form baru). Order = form terisi (Ubah / Pesan Lagi).
         final args = settings.arguments;
-        final initialOrder = args is Order ? args : null;
-        final service = args is String
-            ? args
-            : (initialOrder?.service ?? 'Antar Orang');
-        return _page(
-          OrderFormPage(service: service, initialOrder: initialOrder),
+        return _page<void>(
+          OrderFormPage(
+            service: args is String ? args : 'Antar Orang',
+            initialOrder: args is Order ? args : null,
+          ),
+          settings,
+        );
+
+      case orderEdit:
+        // Mode ubah (FR-02): mengembalikan Order hasil edit.
+        final order = settings.arguments as Order;
+        return _page<Order>(
+          OrderFormPage(
+            service: order.service,
+            initialOrder: order,
+            editing: true,
+          ),
           settings,
         );
 
       case orderConfirmation:
-        final order = settings.arguments as Order;
-        return _page(OrderConfirmationPage(order: order), settings);
+        return _page<void>(
+            OrderConfirmationPage(order: settings.arguments as Order), settings);
 
       case processing:
-        final order = settings.arguments as Order;
-        return _page(ProcessingPage(order: order), settings);
+        return _page<void>(
+            ProcessingPage(order: settings.arguments as Order), settings);
 
       case orderSuccess:
-        // Menerima: Order (dari Processing) atau
-        // Map {'order': Order, 'fromHome': true} (dari Beranda).
-        final args = settings.arguments;
-        if (args is Map) {
-          return _page(
-            OrderSuccessPage(order: args['order'] as Order, fromHome: true),
-            settings,
-          );
-        }
-        return _page(OrderSuccessPage(order: args as Order), settings);
-   
-      case orderDetail:
-        final order = settings.arguments as Order;
-        return _page(OrderDetailPage(order: order), settings);
-
-       case orderEdit:
-        final order = settings.arguments as Order;
-        return _page<Order>(OrderEditPage(order: order), settings);
+        return _page<void>(
+            OrderSuccessPage(order: settings.arguments as Order), settings);
 
       case orders:
-        return _page(const OrdersPage(), settings);
+        return _page<void>(const OrdersPage(), settings);
+
+      case orderDetail:
+        return _page<void>(
+            OrderDetailPage(order: settings.arguments as Order), settings);
+
+      case orderCancel:
+        return _page<Order>(
+            OrderCancelPage(order: settings.arguments as Order), settings);
     }
     return null;
   }
 
-    static MaterialPageRoute<T> _page<T>(Widget child, RouteSettings s) {
+  static MaterialPageRoute<T> _page<T>(Widget child, RouteSettings s) {
     return MaterialPageRoute<T>(builder: (_) => child, settings: s);
   }
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/service_catalog.dart';
 import '../models/order.dart';
 import '../repositories/order_repository.dart';
 import '../routes/app_routes.dart';
@@ -10,12 +11,11 @@ import '../widgets/gradient_button.dart';
 import '../widgets/info_banner.dart';
 import '../widgets/step_indicator.dart';
 
-// [STATE] StatefulWidget karena tampilan berubah: loading -> error
-// (jika berhasil, langsung pindah halaman).
+// [STATE] StatefulWidget: tampilan berubah loading -> error.
 class ProcessingPage extends StatefulWidget {
   const ProcessingPage({super.key, required this.order});
 
-  // [NAVIGATION] Order diterima dari halaman Konfirmasi lewat arguments.
+  // [NAVIGATION] Order diterima dari Konfirmasi.
   final Order order;
 
   @override
@@ -25,44 +25,40 @@ class ProcessingPage extends StatefulWidget {
 class _ProcessingPageState extends State<ProcessingPage> {
   final _repository = OrderRepository();
 
-  // [STATE] Status proses. Dimulai dari loading.
+  // [STATE] Dimulai dari loading.
   OrderStatus _status = OrderStatus.loading;
 
   @override
   void initState() {
     super.initState();
-    // Proses dimulai otomatis begitu halaman tampil.
-    _processOrder();
+    _processOrder(); // proses otomatis begitu halaman tampil
   }
 
-  // [ASYNC/AWAIT] Memanggil repository dan menunggu nomor pesanan.
+  // [ASYNC/AWAIT] Memanggil repository dan menunggu hasilnya.
   Future<void> _processOrder() async {
-    // [STATE] Kembali ke loading (dipakai juga saat "Coba Lagi").
     setState(() => _status = OrderStatus.loading);
-
     try {
-            final saved = await _repository.createOrder(widget.order);
-      if (!mounted) return;
+      final saved = await _repository.createOrder(widget.order);
+      if (!mounted) return; // halaman bisa saja sudah ditutup
+
       setState(() => _status = OrderStatus.success);
 
-      Navigator.pushReplacementNamed(
-        context,
-        AppRoutes.orderSuccess,
-        arguments: saved,
-      );
+      // [NAVIGATION] Ganti Processing dengan Berhasil (tidak bisa back ke loading).
+      // Mengirim: Order yang sudah tersimpan (id + nomor pesanan).
+      Navigator.pushReplacementNamed(context, AppRoutes.orderSuccess,
+          arguments: saved);
     } catch (e) {
       if (!mounted) return;
-
-      // [STATE] Proses gagal -> tampilkan error + tombol coba lagi.
-      setState(() => _status = OrderStatus.error);
+      setState(() => _status = OrderStatus.error); // [STATE] gagal
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final isError = _status == OrderStatus.error;
+    final name = widget.order.service.replaceFirst('Antar ', '').toLowerCase();
 
-    // [FEEDBACK] Saat loading, tombol back ditahan agar proses tidak terputus.
+    // [FEEDBACK] Back ditahan saat loading.
     return PopScope(
       canPop: isError,
       child: Scaffold(
@@ -73,62 +69,49 @@ class _ProcessingPageState extends State<ProcessingPage> {
               horizontal: AppSpacing.screenHorizontalPadding,
               vertical: AppSpacing.lg,
             ),
-            child: Column(
-              children: [
-                // ── Stepper (langkah 3) ──
-                const StepIndicator(currentStep: 3),
-                const Spacer(),
-
-                // ── Ilustrasi ──
-                Container(
-                  width: 220,
-                  height: 220,
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: AppColors.softOrange,
-                  ),
-                  child: Icon(
-                    isError ? Icons.error_outline : Icons.two_wheeler,
-                    size: 90,
-                    color: isError ? AppColors.error : AppColors.primary,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xl),
-
-                // [FEEDBACK] Pesan sesuai state: loading atau error.
-                Text(
-                  isError ? 'Pesanan gagal dibuat' : 'Memproses pesanan...',
-                  style: AppTextStyles.screenTitle.copyWith(fontSize: 22),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Text(
+            child: Column(children: [
+              const StepIndicator(currentStep: 3),
+              const Spacer(),
+              Container(
+                width: 220,
+                height: 220,
+                decoration: const BoxDecoration(
+                    shape: BoxShape.circle, color: AppColors.softOrange),
+                child: Icon(
                   isError
-                      ? 'Terjadi kendala saat membuat pesanan.\nSilakan coba lagi.'
-                      : 'Mohon tunggu sebentar,\npesananmu sedang dibuat.',
-                  textAlign: TextAlign.center,
-                  style: AppTextStyles.screenSubtitle,
+                      ? Icons.error_outline
+                      : serviceIcon(widget.order.service),
+                  size: 90,
+                  color: isError ? AppColors.error : AppColors.primary,
                 ),
-                const SizedBox(height: AppSpacing.xl),
-
-                // [FEEDBACK] Indikator loading hanya saat loading.
-                if (_status == OrderStatus.loading)
-                  const CircularProgressIndicator(color: AppColors.primary),
-
-                // [INPUT/EVENT] Tombol coba lagi hanya saat error.
-                if (isError)
-                  GradientButton(
-                    text: 'Coba Lagi',
-                    textStyle: AppTextStyles.buttonText,
-                    onPressed: _processOrder,
-                  ),
-
-                const Spacer(),
-
-                const InfoBanner(
-                  text: 'Jangan keluar dari halaman ini sampai proses selesai.',
+              ),
+              const SizedBox(height: AppSpacing.xl),
+              Text(
+                isError ? 'Pesanan gagal dibuat' : 'Memproses pesanan...',
+                style: AppTextStyles.screenTitle.copyWith(fontSize: 22),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                isError
+                    ? 'Terjadi kendala saat membuat pesanan.\nSilakan coba lagi.'
+                    : 'Mohon tunggu sebentar,\npesanan antar $name kamu sedang dibuat.',
+                textAlign: TextAlign.center,
+                style: AppTextStyles.screenSubtitle,
+              ),
+              const SizedBox(height: AppSpacing.xl),
+              if (_status == OrderStatus.loading)
+                const CircularProgressIndicator(color: AppColors.primary),
+              if (isError)
+                GradientButton(
+                  text: 'Coba Lagi',
+                  textStyle: AppTextStyles.buttonText,
+                  onPressed: _processOrder,
                 ),
-              ],
-            ),
+              const Spacer(),
+              const InfoBanner(
+                text: 'Jangan keluar dari halaman ini sampai proses selesai.',
+              ),
+            ]),
           ),
         ),
       ),

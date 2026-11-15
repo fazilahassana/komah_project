@@ -1,19 +1,22 @@
 import 'package:flutter/material.dart';
 
+import '../data/service_catalog.dart';
 import '../models/order.dart';
+import '../repositories/order_repository.dart';
 import '../routes/app_routes.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/gradient_button.dart';
 import '../widgets/info_banner.dart';
-import '../widgets/order_detail_row.dart';
+import '../widgets/order_rows.dart';
+import '../widgets/status_badge.dart';
 
-// [STATE] StatefulWidget: data pesanan bisa berubah setelah diubah (FR-02).
+// [STATE] StatefulWidget: pesanan berubah setelah diubah/dibatalkan/dimajukan.
 class OrderDetailPage extends StatefulWidget {
   const OrderDetailPage({super.key, required this.order});
 
-  // [NAVIGATION] Order diterima dari Beranda lewat arguments.
+  // [NAVIGATION] Order diterima lewat arguments.
   final Order order;
 
   @override
@@ -21,36 +24,100 @@ class OrderDetailPage extends StatefulWidget {
 }
 
 class _OrderDetailPageState extends State<OrderDetailPage> {
-  // [STATE] Salinan pesanan yang ditampilkan; diperbarui setelah diubah.
   late Order _order = widget.order;
 
-  // [INPUT/EVENT] Tombol "Ubah Pesanan".
-  Future<void> _edit() async {
-    // [NAVIGATION] Mengirim: Order. Menerima: Order hasil edit (atau null
-    // jika user kembali tanpa menyimpan).
-    final result = await Navigator.pushNamed<Order>(
-      context,
-      AppRoutes.orderEdit,
-      arguments: _order,
-    );
-    if (!mounted || result == null) return;
-
-    // [STATE] Tampilkan data terbaru.
-    setState(() => _order = result);
-
-    // [FEEDBACK] Konfirmasi perubahan tersimpan.
+  void _snack(String m) {
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('Pesanan berhasil diubah.'),
-          behavior: SnackBarBehavior.floating,
+      ..showSnackBar(SnackBar(
+        content: Text(m),
+        behavior: SnackBarBehavior.floating,
+      ));
+  }
+
+  // [INPUT/EVENT] Ubah pesanan (FR-02): kirim Order, terima Order hasil edit.
+  Future<void> _edit() async {
+    final r = await Navigator.pushNamed<Order>(context, AppRoutes.orderEdit,
+        arguments: _order);
+    if (!mounted || r == null) return;
+    setState(() => _order = r); // [STATE]
+    _snack('Pesanan berhasil diubah.');
+  }
+
+  // [INPUT/EVENT] Batalkan pesanan (FR-03).
+  Future<void> _cancel() async {
+    final r = await Navigator.pushNamed<Order>(context, AppRoutes.orderCancel,
+        arguments: _order);
+    if (!mounted || r == null) return;
+    setState(() => _order = r);
+    _snack('Pesanan berhasil dibatalkan.');
+  }
+
+  // [INPUT/EVENT] Simulasi driver (FR-04): majukan status.
+  Future<void> _advance() async {
+    try {
+      final next = await OrderRepository().advanceStatus(_order.id!);
+      if (!mounted) return;
+      setState(() => _order = next);
+    } catch (e) {
+      if (!mounted) return;
+      _snack(e.toString().replaceFirst('Exception: ', ''));
+    }
+  }
+
+  String get _statusMessage {
+    switch (_order.progress) {
+      case OrderProgress.waiting:
+        return 'Pesananmu sedang menunggu driver yang tersedia.';
+      case OrderProgress.driverFound:
+        return 'Driver telah menerima pesananmu.';
+      case OrderProgress.driverOnTheWay:
+        return 'Driver bergerak ke titik penjemputanmu.';
+      case OrderProgress.inProgress:
+        return 'Perjalanan sedang berlangsung.';
+      case OrderProgress.done:
+        return 'Pesanan telah selesai. Terima kasih!';
+      case OrderProgress.cancelled:
+        return 'Pesanan ini telah dibatalkan.';
+    }
+  }
+
+  Widget _card({required Widget child}) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        margin: const EdgeInsets.only(bottom: AppSpacing.lg),
+        decoration: BoxDecoration(
+          color: AppColors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppColors.cardBorder),
+        ),
+        child: child,
+      );
+
+  Widget _cost(String l, String v, {bool bold = false}) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(l,
+                style: bold
+                    ? AppTextStyles.cardTitle
+                    : AppTextStyles.screenSubtitle),
+            Text(v,
+                style: bold
+                    ? AppTextStyles.cardTitle
+                        .copyWith(color: AppColors.primary)
+                    : AppTextStyles.detailValue.copyWith(fontSize: 14)),
+          ],
         ),
       );
-  }
 
   @override
   Widget build(BuildContext context) {
+    final o = _order;
+    final active = o.progress != OrderProgress.done &&
+        o.progress != OrderProgress.cancelled;
+
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
@@ -65,105 +132,116 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    IconButton(
-                      padding: EdgeInsets.zero,
-                      alignment: Alignment.centerLeft,
-                      icon: const Icon(Icons.arrow_back,
-                          color: AppColors.textPrimary),
-                      onPressed: () => Navigator.pop(context),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    Text('Detail Pesanan', style: AppTextStyles.screenTitle),
-                    const SizedBox(height: AppSpacing.xl),
-
-                    // ── Nomor pesanan + status ──
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(AppSpacing.lg),
-                      decoration: BoxDecoration(
-                        color: AppColors.softPurple,
-                        borderRadius: BorderRadius.circular(16),
+                    Row(children: [
+                      IconButton(
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        icon: const Icon(Icons.arrow_back,
+                            color: AppColors.textPrimary),
+                        onPressed: () => Navigator.pop(context),
                       ),
-                      child: Row(
+                      const SizedBox(width: AppSpacing.md),
+                      Text('Detail Pesanan', style: AppTextStyles.cardTitle),
+                    ]),
+                    const SizedBox(height: AppSpacing.lg),
+
+                    // ── Status + nomor ──
+                    _card(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('Nomor Pesanan',
-                                    style: AppTextStyles.detailLabel),
-                                const SizedBox(height: 2),
-                                Text(
-                                  _order.orderNumber ?? '-',
+                          Row(children: [
+                            Icon(serviceIcon(o.service),
+                                color: AppColors.primary),
+                            const SizedBox(width: AppSpacing.md),
+                            Expanded(
+                              child: Text(o.orderNumber ?? '-',
                                   style: AppTextStyles.screenTitle
-                                      .copyWith(fontSize: 22),
-                                ),
-                                Text(_order.createdAtLabel,
-                                    style: AppTextStyles.detailLabel),
-                              ],
+                                      .copyWith(fontSize: 22)),
                             ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: AppColors.softOrange,
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: Text(
-                              _order.progress.label,
-                              style: AppTextStyles.fieldLabel.copyWith(
-                                  color: AppColors.primary, fontSize: 12),
-                            ),
-                          ),
+                            StatusBadge(progress: o.progress),
+                          ]),
+                          const SizedBox(height: 4),
+                          Text(o.createdAtLabel,
+                              style: AppTextStyles.detailLabel),
+                          const SizedBox(height: AppSpacing.sm),
+                          Text(_statusMessage,
+                              style: AppTextStyles.screenSubtitle),
                         ],
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.xl),
 
-                    Text('Rincian', style: AppTextStyles.cardTitle),
-                    OrderDetailRow(
-                      icon: Icons.two_wheeler,
-                      label: 'Layanan',
-                      value: _order.service,
-                    ),
-                    OrderDetailRow(
-                      icon: Icons.location_on,
-                      label: 'Lokasi Jemput',
-                      value: _order.pickup,
-                    ),
-                    OrderDetailRow(
-                      icon: Icons.location_on,
-                      label: 'Tujuan',
-                      value: _order.destination,
-                    ),
-                    OrderDetailRow(
-                      icon: Icons.person_outline,
-                      iconColor: AppColors.textSecondary,
-                      label: 'Jumlah Penumpang',
-                      value: '${_order.passengers} orang',
-                    ),
-                    OrderDetailRow(
-                      icon: Icons.description_outlined,
-                      iconColor: AppColors.textSecondary,
-                      label: 'Catatan',
-                      value: _order.note.isEmpty ? '-' : _order.note,
+                    // ── Timeline status (FR-04) ──
+                    _card(
+                      child: o.progress == OrderProgress.cancelled
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(children: [
+                                  const Icon(Icons.cancel_outlined,
+                                      color: AppColors.error),
+                                  const SizedBox(width: AppSpacing.md),
+                                  Text('Pesanan dibatalkan',
+                                      style: AppTextStyles.fieldLabel
+                                          .copyWith(color: AppColors.error)),
+                                ]),
+                                if (o.cancelReason != null) ...[
+                                  const SizedBox(height: AppSpacing.sm),
+                                  Text('Alasan: ${o.cancelReason}',
+                                      style: AppTextStyles.screenSubtitle),
+                                ],
+                              ],
+                            )
+                          : _Timeline(progress: o.progress),
                     ),
 
-                    // [VALIDATION] Aturan FR-02: hanya bisa diubah saat
-                    // masih menunggu driver.
-                    if (!_order.canEdit) ...[
-                      const SizedBox(height: AppSpacing.lg),
-                      const InfoBanner(
-                        text: 'Pesanan sudah diterima driver atau selesai, '
-                            'sehingga detailnya tidak dapat diubah.',
+                    // ── Rincian ──
+                    _card(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Rincian Pesanan',
+                              style: AppTextStyles.cardTitle),
+                          OrderRows(order: o),
+                        ],
                       ),
-                    ],
+                    ),
+
+                    // ── Pembayaran (tarif tetap, STATIS) ──
+                    _card(
+                      child: Column(children: [
+                        _cost('Ongkos Antar Flat Kampus', rupiah(o.fare)),
+                        if (o.isFood)
+                          _cost('Talangan Makanan (Estimasi)',
+                              rupiah(o.foodEstimate)),
+                        const Divider(),
+                        _cost('Total Pembayaran', rupiah(o.total),
+                            bold: true),
+                      ]),
+                    ),
+
+                    if (!o.canEdit && active)
+                      const InfoBanner(
+                        text: 'Pesanan sudah diterima driver, sehingga '
+                            'detailnya tidak dapat diubah.',
+                      ),
+
+                    // Simulasi driver (alat demo, bukan fitur akhir).
+                    if (active)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: _advance,
+                          icon: const Icon(Icons.fast_forward_rounded),
+                          label: const Text('Simulasi: majukan status'),
+                        ),
+                      ),
                   ],
                 ),
               ),
             ),
 
+            // ── Tombol aksi, muncul sesuai aturan model ──
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.screenHorizontalPadding,
@@ -171,22 +249,120 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                 AppSpacing.screenHorizontalPadding,
                 AppSpacing.lg,
               ),
-              child: _order.canEdit
-                  ? GradientButton(
-                      text: 'Ubah Pesanan',
-                      textStyle: AppTextStyles.buttonText,
-                      icon: Icons.edit_outlined,
-                      onPressed: _edit,
-                    )
-                  : GradientButton(
-                      text: 'Kembali',
-                      textStyle: AppTextStyles.buttonText,
-                      onPressed: () => Navigator.pop(context),
-                    ),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                if (o.canEdit || o.canCancel)
+                  Row(children: [
+                    if (o.canEdit)
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _edit,
+                          icon: const Icon(Icons.edit_outlined, size: 18),
+                          label: const Text('Ubah Pesanan'),
+                          style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 48),
+                              foregroundColor: AppColors.primary,
+                              side: const BorderSide(
+                                  color: AppColors.primary)),
+                        ),
+                      ),
+                    if (o.canEdit && o.canCancel)
+                      const SizedBox(width: AppSpacing.sm),
+                    if (o.canCancel)
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _cancel,
+                          icon: const Icon(Icons.close, size: 18),
+                          label: const Text('Batalkan'),
+                          style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 48),
+                              foregroundColor: AppColors.error,
+                              side: const BorderSide(color: AppColors.error)),
+                        ),
+                      ),
+                  ]),
+                if (active) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  GradientButton(
+                    text: 'Hubungi Driver / Chat',
+                    textStyle: AppTextStyles.buttonText,
+                    // Modul chat dikerjakan terpisah.
+                    onPressed: () => _snack('Fitur chat dikerjakan modul lain.'),
+                  ),
+                ],
+              ]),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+// Timeline vertikal lima langkah status.
+class _Timeline extends StatelessWidget {
+  const _Timeline({required this.progress});
+  final OrderProgress progress;
+
+  static const _steps = [
+    OrderProgress.waiting,
+    OrderProgress.driverFound,
+    OrderProgress.driverOnTheWay,
+    OrderProgress.inProgress,
+    OrderProgress.done,
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final current = _steps.indexOf(progress);
+    return Column(
+      children: [
+        for (var i = 0; i < _steps.length; i++)
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: 20,
+                  child: Column(children: [
+                    Container(
+                      width: 14,
+                      height: 14,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: i <= current
+                            ? AppColors.primary
+                            : AppColors.cardBorder,
+                      ),
+                    ),
+                    if (i < _steps.length - 1)
+                      Expanded(
+                        child: Container(
+                          width: 2,
+                          color: i < current
+                              ? AppColors.primary
+                              : AppColors.cardBorder,
+                        ),
+                      ),
+                  ]),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                  child: Text(
+                    _steps[i].label,
+                    style: i == current
+                        ? AppTextStyles.detailValue
+                        : AppTextStyles.detailLabel.copyWith(
+                            fontSize: 14,
+                            color: i < current
+                                ? AppColors.textPrimary
+                                : AppColors.textSecondary),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }
