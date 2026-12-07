@@ -22,6 +22,7 @@ class AppRoutes {
   static const String alamatPeta = '/alamat/peta';
   static const String alamatMenyimpan = '/alamat/menyimpan';
   static const String alamatBerhasil = '/alamat/berhasil';
+  static const String alamatMenghapus = '/alamat/menghapus';
 
   static Route<dynamic>? onGenerateRoute(RouteSettings settings) {
     switch (settings.name) {
@@ -73,6 +74,11 @@ class AppRoutes {
       case alamatBerhasil:
         return MaterialPageRoute<void>(
           builder: (_) => const SaveSuccessScreen(),
+          settings: settings,
+        );
+      case alamatMenghapus:
+        return MaterialPageRoute<Object?>(
+          builder: (_) => const DeletingScreen(),
           settings: settings,
         );
       default:

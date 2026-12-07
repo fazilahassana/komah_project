@@ -15,6 +15,7 @@ class GradientButton extends StatelessWidget {
     this.height = AppSpacing.buttonHeight,
     this.radius = AppSpacing.buttonRadius,
     this.enabled = true,
+    this.softShadow = false,
   });
 
   final String text;
@@ -24,6 +25,7 @@ class GradientButton extends StatelessWidget {
   final double height;
   final double radius;
   final bool enabled;
+  final bool softShadow;
 
   @override
   Widget build(BuildContext context) {
@@ -37,12 +39,19 @@ class GradientButton extends StatelessWidget {
         decoration: BoxDecoration(
           gradient: AppColors.primaryGradient,
           borderRadius: BorderRadius.circular(radius),
-          boxShadow: const [
-            BoxShadow(
-              color: AppColors.buttonShadow,
-              offset: Offset(0, 6),
-              blurRadius: 4,
-            ),
+          boxShadow: [
+            if (softShadow)
+              BoxShadow(
+                color: AppColors.buttonShadow.withValues(alpha: 0.35),
+                offset: const Offset(0, 6),
+                blurRadius: 14,
+              )
+            else
+              const BoxShadow(
+                color: AppColors.buttonShadow,
+                offset: Offset(0, 6),
+                blurRadius: 4,
+              ),
           ],
         ),
         child: Material(

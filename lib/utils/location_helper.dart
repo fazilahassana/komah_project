@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:geocoding/geocoding.dart' as geo;
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
@@ -37,8 +37,18 @@ class SearchResult {
 
 class LocationHelper {
   static const _nominatimHost = 'nominatim.openstreetmap.org';
-  static const _headers = {'User-Agent': 'KOMah/1.0'};
   static const _timeout = Duration(seconds: 10);
+
+  // Header disesuaikan platform: browser memblokir User-Agent pada CORS.
+  static Map<String, String> _requestHeaders() {
+    if (kIsWeb) {
+      return const {'Accept': 'application/json'};
+    }
+    return const {
+      'User-Agent': 'KOMah/1.0',
+      'Accept': 'application/json',
+    };
+  }
 
   // Antrean Nominatim: maksimal satu request per detik, aman untuk request bersamaan.
   static Future<void> _tail = Future.value();
@@ -61,12 +71,12 @@ class LocationHelper {
   }
 
   static bool _isNetworkError(Object e) =>
-      e is SocketException || e is TimeoutException || e is http.ClientException;
+      e is TimeoutException || e is http.ClientException;
 
-  /// Penanganan izin lokasi: cek GPS, minta izin, lalu ambil posisi.
+  /// Penanganan izin lokasi: cek GPS (non-Web), minta izin, lalu ambil posisi.
   static Future<LocationResult> getCurrentPosition() async {
     try {
-      if (!await Geolocator.isLocationServiceEnabled()) {
+      if (!kIsWeb && !await Geolocator.isLocationServiceEnabled()) {
         return const LocationResult(LocationStatus.serviceDisabled);
       }
       var permission = await Geolocator.checkPermission();
@@ -97,25 +107,33 @@ class LocationHelper {
   static String fallbackText(LatLng p) =>
       '${p.latitude.toStringAsFixed(6)}, ${p.longitude.toStringAsFixed(6)}';
 
-  /// Reverse geocoding: package geocoding -> Nominatim -> teks koordinat.
+  /// Reverse geocoding: package geocoding (non-Web) -> Nominatim -> teks koordinat.
   static Future<ReverseResult> reverse(LatLng p) async {
     var network = false;
-    try {
-      final marks = await geo.placemarkFromCoordinates(
-      p.latitude,
-      p.longitude,
-      );
-      if (marks.isNotEmpty) {
-        final m = marks.first;
-        final parts = <String>[];
-        for (final s in [m.street, m.subLocality, m.locality, m.subAdministrativeArea, m.administrativeArea]) {
-          final v = s?.trim() ?? '';
-          if (v.isNotEmpty && !parts.contains(v)) parts.add(v);
+    if (!kIsWeb) {
+      try {
+        final marks = await geo.placemarkFromCoordinates(
+          p.latitude,
+          p.longitude,
+        );
+        if (marks.isNotEmpty) {
+          final m = marks.first;
+          final parts = <String>[];
+          for (final s in [
+            m.street,
+            m.subLocality,
+            m.locality,
+            m.subAdministrativeArea,
+            m.administrativeArea,
+          ]) {
+            final v = s?.trim() ?? '';
+            if (v.isNotEmpty && !parts.contains(v)) parts.add(v);
+          }
+          if (parts.isNotEmpty) return ReverseResult(address: parts.join(', '));
         }
-        if (parts.isNotEmpty) return ReverseResult(address: parts.join(', '));
+      } catch (e) {
+        if (_isNetworkError(e)) network = true;
       }
-    } catch (e) {
-      if (_isNetworkError(e)) network = true;
     }
     try {
       final uri = Uri.https(_nominatimHost, '/reverse', {
@@ -124,7 +142,9 @@ class LocationHelper {
         'lon': '${p.longitude}',
         'accept-language': 'id',
       });
-      final res = await _throttled(() => http.get(uri, headers: _headers).timeout(_timeout));
+      final res = await _throttled(
+        () => http.get(uri, headers: _requestHeaders()).timeout(_timeout),
+      );
       if (res.statusCode == 200) {
         final name = (jsonDecode(res.body) as Map<String, dynamic>)['display_name'];
         if (name is String && name.trim().isNotEmpty) return ReverseResult(address: name.trim());
@@ -135,16 +155,18 @@ class LocationHelper {
     return ReverseResult(address: fallbackText(p), isFallback: true, networkError: network);
   }
 
-  /// Forward geocoding nama tempat: package geocoding -> Nominatim.
+  /// Forward geocoding nama tempat: package geocoding (non-Web) -> Nominatim.
   static Future<SearchResult> search(String query) async {
     var network = false;
-    try {
-      final list = await geo.locationFromAddress(query);
-      if (list.isNotEmpty) {
-        return SearchResult(position: LatLng(list.first.latitude, list.first.longitude));
+    if (!kIsWeb) {
+      try {
+        final list = await geo.locationFromAddress(query);
+        if (list.isNotEmpty) {
+          return SearchResult(position: LatLng(list.first.latitude, list.first.longitude));
+        }
+      } catch (e) {
+        if (_isNetworkError(e)) network = true;
       }
-    } catch (e) {
-      if (_isNetworkError(e)) network = true;
     }
     try {
       final uri = Uri.https(_nominatimHost, '/search', {
@@ -153,7 +175,9 @@ class LocationHelper {
         'limit': '1',
         'accept-language': 'id',
       });
-      final res = await _throttled(() => http.get(uri, headers: _headers).timeout(_timeout));
+      final res = await _throttled(
+        () => http.get(uri, headers: _requestHeaders()).timeout(_timeout),
+      );
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body) as List<dynamic>;
         if (data.isNotEmpty) {

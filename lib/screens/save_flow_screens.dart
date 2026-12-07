@@ -11,7 +11,7 @@ import 'package:komah_project/widgets/gradient_button.dart';
 import 'package:komah_project/widgets/komah_widgets.dart';
 import 'package:provider/provider.dart';
 
-/// Rute: /alamat/menyimpan
+/// Rute: /alamat/menyimpan (25c)
 class SavingScreen extends StatefulWidget {
   const SavingScreen({super.key});
 
@@ -28,7 +28,7 @@ class _SavingScreenState extends State<SavingScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _run());
   }
 
-  /// Penyimpanan asynchronous: jeda 2 detik, simpan sungguhan, lalu pindah layar.
+  /// Penyimpanan asynchronous: jeda 2 detik, simpan/perbarui, lalu pindah layar.
   Future<void> _run() async {
     if (_started || !mounted) return;
     _started = true;
@@ -36,18 +36,22 @@ class _SavingScreenState extends State<SavingScreen> {
     final repo = context.read<AddressRepository>();
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
+    final isEditing = form.isEditing;
     form.setLoading();
     try {
       await Future<void>.delayed(const Duration(seconds: 2));
       if (!mounted) return;
       final address = form.buildAddress();
-      await repo.add(address);
+      if (isEditing) {
+        await repo.update(address);
+      } else {
+        await repo.add(address);
+      }
       if (!mounted) return;
       form.setSuccess();
       nav.pushReplacementNamed(AppRoutes.alamatBerhasil, arguments: address);
     } catch (_) {
       if (!mounted) return;
-      // Data form tetap utuh; kembali ke form dan beri tahu pengguna.
       form.setError('Gagal menyimpan alamat. Silakan coba lagi.');
       messenger
         ..hideCurrentSnackBar()
@@ -64,30 +68,145 @@ class _SavingScreenState extends State<SavingScreen> {
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: false, // tidak boleh keluar selama proses penyimpanan
-      child: Scaffold(
-        backgroundColor: AppColors.kmCream,
-        body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Column(
-              children: [
-                const SizedBox(height: 16),
-                const StepProgressBar(step: 3),
-                const Spacer(),
-                const PinIllustration(size: 180),
-                const SizedBox(height: 24),
-                Text('Menyimpan alamat...', style: AppTextStyles.kmTitle.copyWith(fontSize: 22)),
-                const SizedBox(height: 8),
-                Text('Mohon tunggu sebentar, alamat favorit kamu sedang disimpan.',
-                    textAlign: TextAlign.center, style: AppTextStyles.kmBody),
-                const SizedBox(height: 20),
-                const CircularProgressIndicator(color: AppColors.kmCoral),
-                const Spacer(),
-                const InfoBox(text: 'Jangan keluar dari halaman ini sampai proses selesai.'),
-                const SizedBox(height: 24),
-              ],
-            ),
+      canPop: false,
+      child: KomahHeaderScaffold(
+        title: 'Menyimpan Alamat',
+        subtitle: 'Sebentar, permintaanmu sedang diproses.',
+        onBack: () {},
+        body: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+          child: Column(
+            children: [
+              const Spacer(),
+              const KomahLoadingRing(size: 52),
+              const SizedBox(height: 22),
+              Text(
+                'Menyimpan alamat...',
+                textAlign: TextAlign.center,
+                style: AppTextStyles.km(
+                  size: 19,
+                  weight: FontWeight.w800,
+                  color: AppColors.kmInk,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Alamat favoritmu sedang disimpan.',
+                textAlign: TextAlign.center,
+                style: AppTextStyles.km(
+                  size: 13,
+                  color: AppColors.kmGrey,
+                ),
+              ),
+              const SizedBox(height: 28),
+              const InfoBox(
+                text: 'Jangan keluar dari halaman ini sampai proses selesai.',
+              ),
+              const Spacer(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Rute: /alamat/menghapus (25h)
+class DeletingScreen extends StatefulWidget {
+  const DeletingScreen({super.key});
+
+  @override
+  State<DeletingScreen> createState() => _DeletingScreenState();
+}
+
+class _DeletingScreenState extends State<DeletingScreen> {
+  bool _started = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _run());
+  }
+
+  Future<void> _run() async {
+    if (_started || !mounted) return;
+    _started = true;
+    final args = ModalRoute.of(context)?.settings.arguments;
+    final nav = Navigator.of(context);
+    if (args is! FavoriteAddress) {
+      nav.pop();
+      return;
+    }
+
+    final repo = context.read<AddressRepository>();
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      if (!mounted) return;
+      final deleted = await repo.deleteById(args.id);
+      if (!mounted) return;
+      if (deleted == null) {
+        nav.pop();
+        return;
+      }
+      nav.pop({'address': deleted.item, 'index': deleted.index});
+    } catch (_) {
+      if (!mounted) return;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text('Gagal menghapus alamat. Silakan coba lagi.',
+              style: AppTextStyles.km(size: 13, color: Colors.white)),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: Colors.red.shade600,
+        ));
+      nav.pop(null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      child: KomahHeaderScaffold(
+        title: 'Menghapus Alamat',
+        subtitle: 'Sebentar, permintaanmu sedang diproses.',
+        onBack: () {},
+        body: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+          child: Column(
+            children: [
+              const Spacer(),
+              const KomahLoadingRing(size: 52),
+              const SizedBox(height: 22),
+              Text(
+                'Menghapus alamat...',
+                textAlign: TextAlign.center,
+                style: AppTextStyles.km(
+                  size: 19,
+                  weight: FontWeight.w800,
+                  color: AppColors.kmInk,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Text(
+                  'Mohon tunggu sebentar, alamat favorit kamu sedang dihapus.',
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.km(
+                    size: 13,
+                    height: 1.4,
+                    color: AppColors.kmGrey,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 28),
+              const InfoBox(
+                text: 'Jangan keluar dari halaman ini sampai proses selesai.',
+              ),
+              const Spacer(),
+            ],
           ),
         ),
       ),
@@ -108,7 +227,7 @@ void _popToList(NavigatorState nav) {
   if (!found) nav.pushNamed(AppRoutes.alamat);
 }
 
-/// Rute: /alamat/berhasil
+/// Rute: /alamat/berhasil (25d)
 class SaveSuccessScreen extends StatelessWidget {
   const SaveSuccessScreen({super.key});
 
@@ -120,136 +239,95 @@ class SaveSuccessScreen extends StatelessWidget {
     final FavoriteAddress? address =
         args is FavoriteAddress ? args : (repo.items.isNotEmpty ? repo.items.last : null);
     final nav = Navigator.of(context);
+    final detailText = (address == null || address.detail.trim().isEmpty)
+        ? 'Tidak ada detail tambahan'
+        : address.detail;
 
     return PopScope(
       canPop: false,
-      // Tombol back sistem menuju daftar alamat, bukan layar menyimpan.
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _popToList(nav);
       },
-      child: Scaffold(
-        backgroundColor: AppColors.kmCream,
+      child: KomahHeaderScaffold(
+        title: 'Alamat Tersimpan',
+        subtitle: 'Siap dipakai untuk perjalanan berikutnya.',
+        currentStep: 2,
+        totalSteps: 2,
+        onBack: () => _popToList(nav),
         body: SafeArea(
-          bottom: false,
-          child: Column(
-            children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 26, 20, 24),
+            child: Column(
+              children: [
+                const PeachPinCircle(size: 96, showCheckBadge: true),
+                const SizedBox(height: 20),
+                Text(
+                  'Alamat Berhasil\nDisimpan!',
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.km(
+                    size: 21,
+                    weight: FontWeight.w800,
+                    height: 1.25,
+                    color: AppColors.kmInk,
+                  ),
+                ),
+                const SizedBox(height: 22),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.kmBorder),
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          AppBackButton(onPressed: () => _popToList(nav)),
-                          const Expanded(child: Center(child: StepProgressBar(step: 4, full: true))),
-                          const SizedBox(width: 48),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      const Center(child: PinIllustration(size: 150, showBadge: true)),
-                      const SizedBox(height: 12),
-                      Center(
-                        child: Text('Alamat Berhasil Disimpan!',
-                            style: AppTextStyles.kmTitle.copyWith(fontSize: 22)),
-                      ),
-                      const SizedBox(height: 8),
-                      Center(
-                        child: Text(
-                          'Alamat favorit kamu sudah tersimpan dan siap digunakan saat membuat pesanan.',
-                          textAlign: TextAlign.center,
-                          style: AppTextStyles.kmBody,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text('Detail Alamat', style: AppTextStyles.km(weight: FontWeight.w800)),
-                          ),
-                          // Chip hanya tampilan dan nonaktif.
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                                color: AppColors.kmLavender, borderRadius: BorderRadius.circular(12)),
-                            child: Row(mainAxisSize: MainAxisSize.min, children: [
-                              const Icon(Icons.edit_rounded, size: 14, color: AppColors.kmLavenderText),
-                              const SizedBox(width: 4),
-                              Text('Ubah',
-                                  style: AppTextStyles.km(size: 12, color: AppColors.kmLavenderText)),
-                            ]),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: AppColors.kmNavy.withValues(alpha: 0.06)),
-                          boxShadow: [
-                            BoxShadow(
-                                color: AppColors.kmNavy.withValues(alpha: 0.06),
-                                blurRadius: 14,
-                                offset: const Offset(0, 4)),
-                          ],
-                        ),
-                        child: Column(
-                          children: [
-                            _DetailRow(
-                                icon: iconForLabel(address?.label),
-                                title: 'Label Alamat',
-                                value: address?.label ?? '-'),
-                            const SizedBox(height: 12),
-                            _DetailRow(
-                                icon: Icons.location_on_rounded,
-                                title: 'Alamat Lengkap',
-                                value: address?.fullAddress ?? '-'),
-                            const SizedBox(height: 12),
-                            _DetailRow(
-                              icon: Icons.description_rounded,
-                              title: 'Detail Lokasi',
-                              value: (address == null || address.detail.isEmpty) ? '-' : address.detail,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      GradientButton(
-                        text: 'Kembali ke Alamat Favorit',
-                        icon: Icons.arrow_forward_rounded,
-                        height: AppSpacing.kmButtonHeight,
-                        radius: AppSpacing.kmButtonRadius,
-                        onPressed: () => _popToList(nav),
+                      _SummaryField(
+                        label: 'Label',
+                        value: address?.label ?? '-',
                       ),
                       const SizedBox(height: 12),
-                      SizedBox(
-                        width: double.infinity,
-                        height: AppSpacing.kmButtonHeight,
-                        child: TextButton(
-                          style: TextButton.styleFrom(
-                            backgroundColor: AppColors.kmLavender,
-                            foregroundColor: AppColors.kmLavenderText,
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(AppSpacing.kmButtonRadius)),
-                          ),
-                          onPressed: () {
-                            context.read<AddressFormController>().reset();
-                            _popToList(nav);
-                            nav.pushNamed(AppRoutes.alamatTambah);
-                          },
-                          child: Text('Tambah Alamat Lain',
-                              style: AppTextStyles.km(
-                                  weight: FontWeight.w700, color: AppColors.kmLavenderText)),
-                        ),
+                      _SummaryField(
+                        label: 'Alamat Lengkap',
+                        value: address?.fullAddress ?? '-',
+                      ),
+                      const SizedBox(height: 12),
+                      _SummaryField(
+                        label: 'Detail Lokasi',
+                        value: detailText,
                       ),
                     ],
                   ),
                 ),
-              ),
-              const BottomNavBar(currentIndex: 2),
-            ],
+                const SizedBox(height: 24),
+                GradientButton(
+                  text: 'Kembali ke Alamat Favorit',
+                  icon: Icons.arrow_forward_rounded,
+                  height: AppSpacing.kmButtonHeight,
+                  radius: AppSpacing.kmButtonRadius,
+                  softShadow: true,
+                  onPressed: () => _popToList(nav),
+                ),
+                const SizedBox(height: 14),
+                TextButton(
+                  onPressed: () {
+                    context.read<AddressFormController>().reset();
+                    _popToList(nav);
+                    nav.pushNamed(AppRoutes.alamatTambah);
+                  },
+                  child: Text(
+                    'Tambah Alamat Lain',
+                    style: AppTextStyles.km(
+                      size: 13.5,
+                      weight: FontWeight.w700,
+                      color: AppColors.kmInk,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -257,32 +335,30 @@ class SaveSuccessScreen extends StatelessWidget {
   }
 }
 
-class _DetailRow extends StatelessWidget {
-  const _DetailRow({required this.icon, required this.title, required this.value});
-  final IconData icon;
-  final String title;
+class _SummaryField extends StatelessWidget {
+  const _SummaryField({required this.label, required this.value});
+  final String label;
   final String value;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(color: AppColors.kmLavender, borderRadius: BorderRadius.circular(10)),
-          child: Icon(icon, size: 20, color: AppColors.kmLavenderText),
+        Text(
+          label,
+          style: AppTextStyles.km(
+            size: 11,
+            color: AppColors.kmGrey,
+          ),
         ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: AppTextStyles.km(size: 11.5, color: AppColors.kmGrey)),
-              const SizedBox(height: 2),
-              Text(value, style: AppTextStyles.km(weight: FontWeight.w700)),
-            ],
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: AppTextStyles.km(
+            size: 13.5,
+            weight: FontWeight.w600,
+            color: AppColors.kmInk,
           ),
         ),
       ],

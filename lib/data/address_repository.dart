@@ -49,6 +49,52 @@ class AddressRepository extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Memperbarui alamat berdasarkan id.
+  Future<void> update(FavoriteAddress address) async {
+    final idx = _items.indexWhere((e) => e.id == address.id);
+    if (idx == -1) return;
+    final prefs = await SharedPreferences.getInstance();
+    final next = [..._items];
+    next[idx] = address;
+    final ok = await prefs.setString(_storageKey, _encode(next));
+    if (!ok) throw Exception('Gagal menulis penyimpanan.');
+    _items
+      ..clear()
+      ..addAll(next);
+    notifyListeners();
+  }
+
+  /// Menghapus alamat berdasarkan id dan mengembalikan item beserta indeks asalnya.
+  Future<({FavoriteAddress item, int index})?> deleteById(String id) async {
+    final idx = _items.indexWhere((e) => e.id == id);
+    if (idx == -1) return null;
+    final removed = _items[idx];
+    final prefs = await SharedPreferences.getInstance();
+    final next = [..._items]..removeAt(idx);
+    final ok = await prefs.setString(_storageKey, _encode(next));
+    if (!ok) throw Exception('Gagal menulis penyimpanan.');
+    _items
+      ..clear()
+      ..addAll(next);
+    notifyListeners();
+    return (item: removed, index: idx);
+  }
+
+  /// Mengembalikan alamat yang baru dihapus ke posisi semula.
+  Future<void> restore(FavoriteAddress address, int index) async {
+    if (_items.any((e) => e.id == address.id)) return;
+    final prefs = await SharedPreferences.getInstance();
+    final next = [..._items];
+    final targetIndex = index.clamp(0, next.length);
+    next.insert(targetIndex, address);
+    final ok = await prefs.setString(_storageKey, _encode(next));
+    if (!ok) throw Exception('Gagal menulis penyimpanan.');
+    _items
+      ..clear()
+      ..addAll(next);
+    notifyListeners();
+  }
+
   String _encode(List<FavoriteAddress> list) =>
       jsonEncode(list.map((e) => e.toJson()).toList());
 }
@@ -60,14 +106,19 @@ class AddressFormController extends ChangeNotifier {
   final TextEditingController addressText = TextEditingController();
   final TextEditingController detailText = TextEditingController();
 
+  String? _editingId;
+  bool _editingIsInUse = false;
   String? _label;
   double? _latitude;
   double? _longitude;
   String? _labelError;
   String? _addressError;
   String? _generalError;
+  bool _hasAddressText = false;
   FormStatus _status = FormStatus.initial;
 
+  String? get editingId => _editingId;
+  bool get isEditing => _editingId != null;
   String? get label => _label;
   double? get latitude => _latitude;
   double? get longitude => _longitude;
@@ -75,6 +126,33 @@ class AddressFormController extends ChangeNotifier {
   String? get addressError => _addressError;
   String? get generalError => _generalError;
   FormStatus get status => _status;
+
+  void loadForEdit(FavoriteAddress address) {
+    _editingId = address.id;
+    _editingIsInUse = address.isInUse;
+    _label = address.label;
+    addressText.text = address.fullAddress;
+    detailText.text = address.detail;
+    _latitude = address.latitude;
+    _longitude = address.longitude;
+    _labelError = null;
+    _addressError = null;
+    _generalError = null;
+    _hasAddressText = address.fullAddress.trim().isNotEmpty;
+    _status = FormStatus.initial;
+    _refreshStatus();
+    notifyListeners();
+  }
+
+  void clearAddress() {
+    addressText.clear();
+    _latitude = null;
+    _longitude = null;
+    _addressError = null;
+    _hasAddressText = false;
+    _refreshStatus();
+    notifyListeners();
+  }
 
   void setLabel(String? value) {
     _label = value;
@@ -84,16 +162,19 @@ class AddressFormController extends ChangeNotifier {
   }
 
   /// Dipanggil hanya saat pengguna mengetik; koordinat lama dikosongkan.
-  void onAddressChanged(String _) {
+  void onAddressChanged(String value) {
     final hadError = _addressError != null;
     final hadCoord = _latitude != null || _longitude != null;
     final oldStatus = _status;
+    final nowHasText = value.isNotEmpty;
+    final emptyChanged = nowHasText != _hasAddressText;
+    _hasAddressText = nowHasText;
     _latitude = null;
     _longitude = null;
     _addressError = null;
     _refreshStatus();
     // Hindari notifikasi berulang jika tidak ada yang berubah.
-    if (hadError || hadCoord || oldStatus != _status) notifyListeners();
+    if (hadError || hadCoord || emptyChanged || oldStatus != _status) notifyListeners();
   }
 
   /// Hasil map picker: alamat dan koordinat diperbarui bersamaan.
@@ -103,6 +184,7 @@ class AddressFormController extends ChangeNotifier {
     final lng = result['longitude'];
     if (address is! String || lat is! num || lng is! num) return;
     addressText.text = address;
+    _hasAddressText = address.isNotEmpty;
     _latitude = lat.toDouble();
     _longitude = lng.toDouble();
     _addressError = null;
@@ -122,12 +204,13 @@ class AddressFormController extends ChangeNotifier {
   }
 
   FavoriteAddress buildAddress() => FavoriteAddress(
-        id: DateTime.now().microsecondsSinceEpoch.toString(),
+        id: _editingId ?? DateTime.now().microsecondsSinceEpoch.toString(),
         label: _label ?? '',
         fullAddress: addressText.text.trim(),
         detail: detailText.text.trim(),
         latitude: _latitude,
         longitude: _longitude,
+        isInUse: _editingIsInUse,
       );
 
   void setLoading() {
@@ -148,6 +231,8 @@ class AddressFormController extends ChangeNotifier {
   }
 
   void reset() {
+    _editingId = null;
+    _editingIsInUse = false;
     addressText.clear();
     detailText.clear();
     _label = null;
@@ -156,6 +241,7 @@ class AddressFormController extends ChangeNotifier {
     _labelError = null;
     _addressError = null;
     _generalError = null;
+    _hasAddressText = false;
     _status = FormStatus.initial;
     notifyListeners();
   }

@@ -7,6 +7,7 @@ class FavoriteAddress {
     this.detail = '',
     this.latitude,
     this.longitude,
+    this.isInUse = false,
   });
 
   final String id;
@@ -15,6 +16,27 @@ class FavoriteAddress {
   final String detail;
   final double? latitude;
   final double? longitude;
+  final bool isInUse;
+
+  FavoriteAddress copyWith({
+    String? id,
+    String? label,
+    String? fullAddress,
+    String? detail,
+    double? latitude,
+    double? longitude,
+    bool? isInUse,
+  }) {
+    return FavoriteAddress(
+      id: id ?? this.id,
+      label: label ?? this.label,
+      fullAddress: fullAddress ?? this.fullAddress,
+      detail: detail ?? this.detail,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
+      isInUse: isInUse ?? this.isInUse,
+    );
+  }
 
   factory FavoriteAddress.fromJson(Map<String, dynamic> json) {
     return FavoriteAddress(
@@ -24,6 +46,7 @@ class FavoriteAddress {
       detail: (json['detail'] as String?) ?? '',
       latitude: (json['latitude'] as num?)?.toDouble(),
       longitude: (json['longitude'] as num?)?.toDouble(),
+      isInUse: (json['isInUse'] as bool?) ?? false,
     );
   }
 
@@ -34,6 +57,7 @@ class FavoriteAddress {
         'detail': detail,
         'latitude': latitude,
         'longitude': longitude,
+        'isInUse': isInUse,
       };
 
   /// Data awal. Koordinat sengaja null karena belum diverifikasi.

@@ -1,35 +1,519 @@
-
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:komah_project/features/campus_spots/providers/campus_spot_provider.dart';
+import 'package:komah_project/features/favorite_address/models/favorite_address.dart';
+import 'package:komah_project/features/favorite_address/providers/favorite_address_provider.dart';
+import 'package:komah_project/features/order_tracking/models/app_notification.dart';
+import 'package:komah_project/features/order_tracking/models/order.dart';
+import 'package:komah_project/features/order_tracking/providers/notification_provider.dart';
+import 'package:komah_project/features/order_tracking/providers/order_provider.dart';
 import 'package:komah_project/main.dart';
-import 'package:komah_project/data/address_repository.dart';
+import 'package:provider/provider.dart';
+
+Widget _buildTestApp({
+  List<FavoriteAddress>? initialAddresses,
+  List<AppNotification>? initialNotifications,
+  List<Order>? initialOrders,
+}) {
+  return MultiProvider(
+    providers: [
+      ChangeNotifierProvider(
+        create: (_) => FavoriteAddressProvider(initialAddresses: initialAddresses),
+      ),
+      ChangeNotifierProvider(
+        create: (_) => NotificationProvider(initialItems: initialNotifications),
+      ),
+      ChangeNotifierProvider(
+        create: (_) => OrderProvider(initialOrders: initialOrders),
+      ),
+      ChangeNotifierProvider(
+        create: (_) => CampusSpotProvider(),
+      ),
+    ],
+    child: const KomahApp(),
+  );
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  GoogleFonts.config.allowRuntimeFetching = false;
 
-  testWidgets('KOMAH app smoke test', (WidgetTester tester) async {
-    SharedPreferences.setMockInitialValues({});
-
-    final addressRepo = AddressRepository();
-    await addressRepo.load();
-
-    await tester.pumpWidget(
-      MultiProvider(
-        providers: [
-          ChangeNotifierProvider<AddressRepository>.value(
-            value: addressRepo,
-          ),
-          ChangeNotifierProvider<AddressFormController>(
-            create: (_) => AddressFormController(),
-          ),
-        ],
-        child: const KomahApp(),
-      ),
-    );
-
+  testWidgets('25a - Initial list shows dummy items, InfoBox, and 4-tab nav',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(_buildTestApp());
     await tester.pumpAndSettle();
 
     expect(find.text('Alamat Favorit'), findsOneWidget);
+    expect(find.text('KOMah'), findsOneWidget);
+    expect(find.text('Kos'), findsOneWidget);
+    expect(find.text('Kos FTI UNAND'), findsOneWidget);
+    expect(find.text('Kampus'), findsOneWidget);
+    expect(find.text('Gedung E UNAND'), findsOneWidget);
+    expect(find.text('Kantin'), findsOneWidget);
+    expect(find.text('Kantin Pusat UNAND'), findsOneWidget);
+    expect(
+      find.text(
+        'Alamat favorit akan tersimpan di akun kamu dan bisa digunakan saat membuat pesanan.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('+ Tambah Alamat'), findsOneWidget);
+    expect(find.text('Beranda'), findsOneWidget);
+    expect(find.text('Pesanan'), findsOneWidget);
+    expect(find.text('Chat'), findsOneWidget);
+    expect(find.text('Profil'), findsOneWidget);
+  });
+
+  testWidgets('25b/25c/25d - Add address validation, loading, saved summary, and back to list',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(_buildTestApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('+ Tambah Alamat'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tambah Alamat'), findsOneWidget);
+    expect(find.text('1 dari 2'), findsOneWidget);
+    expect(find.text('Lainnya'), findsOneWidget);
+
+    await tester.tap(find.text('Simpan Alamat'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Alamat lengkap wajib diisi'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Masukkan alamat lengkap'),
+      'Rumah, Limau Manis',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Alamat lengkap wajib diisi'), findsNothing);
+
+    await tester.tap(find.text('Simpan Alamat'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('Menyimpan Alamat'), findsOneWidget);
+    expect(find.text('Menyimpan alamat...'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Alamat Tersimpan'), findsOneWidget);
+    expect(find.text('2 dari 2'), findsOneWidget);
+    expect(find.text('Alamat Berhasil\nDisimpan!'), findsOneWidget);
+    expect(find.text('Rumah, Limau Manis'), findsOneWidget);
+    expect(find.text('Tidak ada detail tambahan'), findsOneWidget);
+
+    await tester.tap(find.text('Kembali ke Alamat Favorit'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Alamat Favorit'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Rumah, Limau Manis'), 100);
+    expect(find.text('Rumah, Limau Manis'), findsOneWidget);
+  });
+
+  testWidgets('25a/25e/25b/25c/25d - Edit address flow', (WidgetTester tester) async {
+    await tester.pumpWidget(_buildTestApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.more_vert_rounded).first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kos - Kos FTI UNAND'), findsOneWidget);
+    await tester.tap(find.text('Ubah Alamat'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ubah Alamat'), findsOneWidget);
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Kos FTI UNAND'),
+      'Kos Baru Limau Manis',
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Simpan Alamat'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Alamat Tersimpan'), findsOneWidget);
+    expect(find.text('Kos Baru Limau Manis'), findsOneWidget);
+
+    await tester.tap(find.text('Kembali ke Alamat Favorit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kos Baru Limau Manis'), findsOneWidget);
+  });
+
+  testWidgets('25e/25f/25h/25i - Delete free address, undo, and 5s auto-hide',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(_buildTestApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.more_vert_rounded).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hapus Alamat'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Hapus alamat ini?'), findsOneWidget);
+    expect(
+      find.text(
+        "Alamat 'Kos FTI UNAND' akan dihapus dari alamat favoritmu. Tindakan ini tidak dapat dibatalkan.",
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Hapus'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('Menghapus Alamat'), findsOneWidget);
+    expect(find.text('Menghapus alamat...'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Alamat berhasil dihapus'), findsOneWidget);
+    expect(find.text('Urungkan'), findsOneWidget);
+    expect(find.text('Kos FTI UNAND'), findsNothing);
+
+    await tester.tap(find.text('Urungkan'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kos FTI UNAND'), findsOneWidget);
+    expect(find.text('Alamat berhasil dihapus'), findsNothing);
+
+    await tester.tap(find.byIcon(Icons.more_vert_rounded).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hapus Alamat'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hapus'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Alamat berhasil dihapus'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.text('Alamat berhasil dihapus'), findsNothing);
+  });
+
+  testWidgets('25e/25f/25g - In-use address (Kampus) shows Alamat Sedang Digunakan dialog',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(_buildTestApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.more_vert_rounded).at(1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hapus Alamat'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Hapus alamat ini?'), findsOneWidget);
+    await tester.tap(find.text('Hapus'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Alamat Sedang Digunakan'), findsOneWidget);
+    expect(
+      find.text(
+        'Alamat ini sedang dipakai pada pesanan yang berjalan, jadi belum bisa dihapus.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Mengerti'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Alamat Sedang Digunakan'), findsNothing);
+    expect(find.text('Gedung E UNAND'), findsOneWidget);
+  });
+
+  testWidgets('25j - Empty state shows empty copy and + Tambah Alamat without bottom nav',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(_buildTestApp(initialAddresses: const []));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Belum ada alamat favorit'), findsOneWidget);
+    expect(find.text('Simpan lokasi pilihanmu agar mudah dijangkau.'), findsOneWidget);
+    expect(find.text('+ Tambah Alamat'), findsOneWidget);
+    expect(find.text('Beranda'), findsNothing);
+  });
+
+  testWidgets('25b - Tapping pin opens FlutterMap picker and returns selected address',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(_buildTestApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('+ Tambah Alamat'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.location_on_outlined));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Lokasi dipilih'), findsOneWidget);
+    expect(find.text('Cari nama tempat'), findsOneWidget);
+    expect(find.text('Pilih Lokasi Ini'), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump();
+
+    await tester.tap(find.text('Pilih Lokasi Ini'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tambah Alamat'), findsOneWidget);
+    expect(find.text('-0.914200, 100.459000'), findsOneWidget);
+  });
+
+  testWidgets('15/16/18 - Notifications navigate to OrderTracking and OrderCompleted',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(_buildTestApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.notifications_none_rounded));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Notifikasi'), findsOneWidget);
+    expect(find.text('Hari ini'), findsOneWidget);
+    expect(find.text('Driver menuju lokasi jemput'), findsOneWidget);
+    expect(find.text('Perjalanan dimulai'), findsOneWidget);
+    expect(find.text('Driver sudah tiba'), findsOneWidget);
+    expect(find.text('Pesanan selesai'), findsOneWidget);
+
+    // Tap driver notification -> Screen 16
+    await tester.tap(find.text('Driver menuju lokasi jemput'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pelacakan Pesanan'), findsOneWidget);
+    expect(find.text('Driver menuju lokasi'), findsOneWidget);
+    expect(find.text('Tiba dalam 3–5 menit'), findsOneWidget);
+    expect(find.text('Budi'), findsOneWidget);
+    expect(find.text('Honda Beat • BA 2418 XX'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.copy_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('ID pesanan disalin'), findsOneWidget);
+
+    await tester.drag(find.byType(ListView), const Offset(0, -200));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hubungi / Chat'));
+    await tester.pumpAndSettle();
+    expect(find.text('Fitur chat akan tersedia'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    // Kembali ke Notifikasi lalu tap Pesanan selesai -> Screen 18
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(find.text('Pesanan selesai'), 100);
+    await tester.tap(find.text('Pesanan selesai'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pesanan Selesai'), findsOneWidget);
+    expect(find.text('Pesanan Selesai!'), findsOneWidget);
+    expect(find.text('12 menit'), findsOneWidget);
+    expect(find.text('2,4 km'), findsOneWidget);
+    expect(find.text('Budi'), findsOneWidget);
+    expect(find.text('Rp8.000'), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.text('Bayar Sekarang'), 100);
+    await tester.tap(find.text('Bayar Sekarang'));
+    await tester.pumpAndSettle();
+    expect(find.text('Fitur pembayaran belum tersedia'), findsOneWidget);
+  });
+
+  testWidgets('15 Empty - Empty notifications state renders expected copy',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(_buildTestApp(initialNotifications: const []));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.notifications_none_rounded));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Notifikasi'), findsOneWidget);
+    expect(find.text('Belum ada notifikasi'), findsOneWidget);
+    expect(find.text('Kabar terbaru pesanan kamu akan muncul di sini.'), findsOneWidget);
+  });
+
+  testWidgets('17 - OrderHistory filters, Detail navigation, Pesan Lagi, and Empty state',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(_buildTestApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Pesanan'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Riwayat Pesanan'), findsOneWidget);
+    expect(find.text('Semua'), findsOneWidget);
+    expect(find.text('Dalam Proses'), findsWidgets);
+    expect(find.text('Selesai'), findsWidgets);
+    expect(find.text('#KM-02418'), findsOneWidget);
+    expect(find.text('#KM-02417'), findsOneWidget);
+
+    // Filter Dalam Proses
+    await tester.tap(find.text('Dalam Proses').first);
+    await tester.pumpAndSettle();
+    expect(find.text('#KM-02418'), findsOneWidget);
+    expect(find.text('#KM-02417'), findsNothing);
+
+    // Filter Selesai
+    await tester.tap(find.text('Selesai').first);
+    await tester.pumpAndSettle();
+    expect(find.text('#KM-02418'), findsNothing);
+    expect(find.text('#KM-02417'), findsOneWidget);
+
+    // Tap Pesan Lagi
+    await tester.tap(find.text('Pesan Lagi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Fitur pesan lagi akan tersedia'), findsOneWidget);
+
+    // Tap Detail pada order selesai -> Screen 18
+    await tester.tap(find.text('Detail'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pesanan Selesai!'), findsOneWidget);
+    expect(find.text('#KM-02417'), findsOneWidget);
+  });
+
+  testWidgets('17 Empty - Empty order history renders expected copy and filter tabs',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(_buildTestApp(initialOrders: const []));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pesanan'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Riwayat Pesanan'), findsOneWidget);
+    expect(find.text('Semua'), findsOneWidget);
+    expect(find.text('Belum ada pesanan'), findsOneWidget);
+    expect(
+      find.text('Perjalanan kamu akan tersimpan di sini. Yuk, mulai perjalanan pertamamu!'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('09b-1..09b-4 - Campus spots search, category filter, not found, and toggle',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(_buildTestApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.explore_outlined));
+    await tester.pumpAndSettle();
+
+    // 09b-1: Default state
+    expect(find.text('Titik Populer Kampus'), findsOneWidget);
+    expect(find.text('Pilih lokasi jemput atau tujuan dengan cepat'), findsOneWidget);
+    expect(find.text('Semua'), findsOneWidget);
+    expect(find.text('Fakultas'), findsWidgets);
+    expect(find.text('Fakultas Teknologi Informasi'), findsOneWidget);
+    expect(find.text('0,6 km'), findsWidgets);
+
+    // Tombol nonaktif saat belum memilih -> tap tidak membuka 09c
+    await tester.tap(find.text('Pilih Lokasi Ini'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pilih Sebagai'), findsNothing);
+
+    // 09b-2: Hasil pencarian "Perpustakaan"
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Cari fakultas, kantin, gerbang...'),
+      'Perpustakaan',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Perpustakaan Pusat'), findsOneWidget);
+    expect(find.text('0,9 km'), findsOneWidget);
+    expect(find.text('Fakultas Teknologi Informasi'), findsNothing);
+    expect(
+      find.text('Titik populer memudahkan driver menemukanmu di area kampus.'),
+      findsOneWidget,
+    );
+
+    // 09b-3: Tidak ditemukan "Stadion"
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Cari fakultas, kantin, gerbang...'),
+      'Stadion',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Lokasi tidak ditemukan'), findsOneWidget);
+    expect(find.text('Coba kata kunci atau kategori lain.'), findsOneWidget);
+
+    // Tombol clear (x) mengembalikan daftar
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Fakultas Teknologi Informasi'), findsOneWidget);
+
+    // 09b-4: Pilih FTI -> centang muncul & tombol aktif; tap lagi -> toggle batal
+    await tester.tap(find.text('Fakultas Teknologi Informasi'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+
+    // Filter kategori Kantin mereset item terpilih FTI
+    await tester.tap(find.text('Kantin').first);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check_rounded), findsNothing);
+    expect(find.text('Kantin Pusat'), findsOneWidget);
+    expect(find.text('Fakultas Teknologi Informasi'), findsNothing);
+  });
+
+  testWidgets('09c - Role picker sheet assigns pickup and destination back to caller',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(_buildTestApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.explore_outlined));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Fakultas Teknologi Informasi'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Pilih Lokasi Ini'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pilih Sebagai'), findsOneWidget);
+    expect(find.text('Fakultas Teknologi Informasi'), findsWidgets);
+    expect(find.text('Jadikan Lokasi Jemput'), findsOneWidget);
+    expect(find.text('Jadikan Tujuan'), findsOneWidget);
+
+    // Dismiss sheet dengan tap scrim -> pilihan FTI tetap tersimpan
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    expect(find.text('Pilih Sebagai'), findsNothing);
+    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+
+    // Pilih sebagai Lokasi Jemput
+    await tester.tap(find.text('Pilih Lokasi Ini'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Jadikan Lokasi Jemput'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Lokasi jemput diatur ke Fakultas Teknologi Informasi'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Titik kampus terpilih — Jemput: Fakultas Teknologi Informasi'),
+      findsOneWidget,
+    );
+
+    // Tunggu SnackBar selesai lalu buka lagi via tab Beranda dan pilih Tujuan
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Beranda'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Cari fakultas, kantin, gerbang...'),
+      'Perpustakaan',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Perpustakaan Pusat'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pilih Lokasi Ini'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Jadikan Tujuan'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tujuan diatur ke Perpustakaan Pusat'), findsOneWidget);
+    expect(
+      find.text(
+        'Titik kampus terpilih — Jemput: Fakultas Teknologi Informasi | Tujuan: Perpustakaan Pusat',
+      ),
+      findsOneWidget,
+    );
   });
 }

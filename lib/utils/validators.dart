@@ -86,4 +86,68 @@ class Validators {
 
     return null;
   }
+
+    static final RegExp _gmailRegex = RegExp(
+    r'^[a-z0-9._+\-]+@gmail\.com$',
+    caseSensitive: false,
+  );
+  static final RegExp _letterRegex = RegExp(r'[A-Za-z]');
+  static final RegExp _digitRegex = RegExp(r'[0-9]');
+  static final RegExp _onlyDigitsRegex = RegExp(r'^[0-9]+$');
+  static final RegExp _specialRegex = RegExp(r'[^A-Za-z0-9]');
+
+  /// Validasi satu field untuk Nomor HP ATAU Email (Gmail).
+  static String? emailOrPhone(String? value) {
+    final input = (value ?? '').trim();
+
+    if (input.isEmpty) {
+      return 'Nomor HP atau email wajib diisi';
+    }
+
+    final isEmail = input.contains('@') || _letterRegex.hasMatch(input);
+
+    if (isEmail) {
+      if (!_gmailRegex.hasMatch(input)) {
+        return 'Email harus menggunakan @gmail.com (contoh: nama@gmail.com)';
+      }
+      return null;
+    }
+
+    // Dianggap nomor HP
+    if (!_onlyDigitsRegex.hasMatch(input)) {
+      return 'Nomor HP hanya boleh berisi angka';
+    }
+    if (input.length < 11) {
+      return 'Nomor HP minimal 11 angka';
+    }
+    if (input.length > 15) {
+      return 'Nomor HP maksimal 15 angka';
+    }
+    return null;
+  }
+
+  /// Validasi kata sandi kuat (cek berurutan, hanya satu pesan error).
+  static String? strongPassword(String? value) {
+    final password = value ?? '';
+
+    if (password.isEmpty) {
+      return 'Kata sandi wajib diisi';
+    }
+    if (password.length < 8) {
+      return 'Kata sandi minimal 8 karakter';
+    }
+    if (password.length > 16) {
+      return 'Kata sandi maksimal 16 karakter';
+    }
+    if (!_letterRegex.hasMatch(password)) {
+      return 'Kata sandi harus mengandung huruf';
+    }
+    if (!_digitRegex.hasMatch(password)) {
+      return 'Kata sandi harus mengandung angka';
+    }
+    if (!_specialRegex.hasMatch(password)) {
+      return 'Kata sandi harus mengandung karakter unik (contoh: @, #, !)';
+    }
+    return null;
+  }
 }

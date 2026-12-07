@@ -23,6 +23,6 @@ class AppSpacing {
   static const double inputBorderWidth = 3.0;
 
   // Tombol Alamat Favorit
-  static const double kmButtonHeight = 52.0;
-  static const double kmButtonRadius = 16.0;
+  static const double kmButtonHeight = 50.0;
+  static const double kmButtonRadius = 28.0;
 }
