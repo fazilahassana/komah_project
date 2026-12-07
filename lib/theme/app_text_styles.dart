@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'app_colors.dart';
 
-/// Text styles KOMAH — sesuai CSS Figma, font Poppins.
+/// Text styles KOMAH — sesuai CSS Figma, font Poppins & Plus Jakarta Sans.
 class AppTextStyles {
   AppTextStyles._();
 
@@ -90,29 +90,87 @@ class AppTextStyles {
     color: AppColors.accent,
   );
 
-    // ── KOMAH Modul 1 (Plus Jakarta Sans, sesuai design system) ──
+  // ── KOMAH Modul 1 (Plus Jakarta Sans, sesuai design system) ──
   static TextStyle screenTitle = GoogleFonts.plusJakartaSans(
-    fontWeight: FontWeight.w800, fontSize: 24, color: AppColors.textPrimary);
+    fontWeight: FontWeight.w800,
+    fontSize: 24,
+    color: AppColors.textPrimary,
+  );
 
   static TextStyle screenSubtitle = GoogleFonts.plusJakartaSans(
-    fontWeight: FontWeight.w400, fontSize: 14, height: 1.5,
-    color: AppColors.textSecondary);
+    fontWeight: FontWeight.w400,
+    fontSize: 14,
+    height: 1.5,
+    color: AppColors.textSecondary,
+  );
 
   static TextStyle fieldLabel = GoogleFonts.plusJakartaSans(
-    fontWeight: FontWeight.w600, fontSize: 14, color: AppColors.textPrimary);
+    fontWeight: FontWeight.w600,
+    fontSize: 14,
+    color: AppColors.textPrimary,
+  );
 
   static TextStyle cardTitle = GoogleFonts.plusJakartaSans(
-    fontWeight: FontWeight.w700, fontSize: 16, color: AppColors.textPrimary);
+    fontWeight: FontWeight.w700,
+    fontSize: 16,
+    color: AppColors.textPrimary,
+  );
 
   static TextStyle detailLabel = GoogleFonts.plusJakartaSans(
-    fontWeight: FontWeight.w400, fontSize: 12, color: AppColors.textSecondary);
+    fontWeight: FontWeight.w400,
+    fontSize: 12,
+    color: AppColors.textSecondary,
+  );
 
   static TextStyle detailValue = GoogleFonts.plusJakartaSans(
-    fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.textPrimary);
+    fontWeight: FontWeight.w700,
+    fontSize: 15,
+    color: AppColors.textPrimary,
+  );
 
   static TextStyle buttonText = GoogleFonts.plusJakartaSans(
-    fontWeight: FontWeight.w700, fontSize: 18, color: AppColors.white);
+    fontWeight: FontWeight.w700,
+    fontSize: 18,
+    color: AppColors.white,
+  );
 
   static TextStyle errorText = GoogleFonts.plusJakartaSans(
-    fontWeight: FontWeight.w500, fontSize: 12, color: AppColors.error);
+    fontWeight: FontWeight.w500,
+    fontSize: 12,
+    color: AppColors.error,
+  );
+
+  // ── KOMah: Alamat Favorit (Plus Jakarta Sans) ──
+  static TextStyle kmTitle = GoogleFonts.plusJakartaSans(
+    fontWeight: FontWeight.w800,
+    fontSize: 26,
+    color: AppColors.kmNavy,
+  );
+
+  static TextStyle kmBody = GoogleFonts.plusJakartaSans(
+    fontWeight: FontWeight.w400,
+    fontSize: 13,
+    height: 1.4,
+    color: AppColors.kmGrey,
+  );
+
+  static TextStyle kmButton = GoogleFonts.plusJakartaSans(
+    fontWeight: FontWeight.w700,
+    fontSize: 16,
+    color: AppColors.white,
+  );
+
+  /// Helper gaya teks serbaya untuk layar Alamat Favorit.
+  static TextStyle km({
+    double size = 14,
+    FontWeight weight = FontWeight.w400,
+    Color color = AppColors.kmNavy,
+    double? height,
+  }) =>
+      GoogleFonts.plusJakartaSans(
+        fontSize: size,
+        fontWeight: weight,
+        color: color,
+        height: height,
+      );
 }

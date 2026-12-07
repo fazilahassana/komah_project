@@ -3,22 +3,28 @@ import 'package:google_fonts/google_fonts.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 
+/// Custom text field reusable untuk Auth, Modul 1, dan Alamat Favorit.
 class CustomTextField extends StatelessWidget {
   const CustomTextField({
     super.key,
     required this.controller,
     this.hintText,
     this.prefixIcon,
+    this.prefixIconColor = AppColors.black,
     this.obscureText = false,
     this.suffixIcon,
     this.backgroundColor = AppColors.inputBackground,
     this.borderColor,
     this.keyboardType,
     this.validator,
+    this.errorText,
     this.enabled = true,
     this.textInputAction,
     this.onFieldSubmitted,
+    this.minLines,
     this.maxLines = 1,
+    this.maxLength,
+    this.onChanged,
     this.readOnly = false,
     this.borderWidth = AppSpacing.inputBorderWidth,
   });
@@ -26,16 +32,21 @@ class CustomTextField extends StatelessWidget {
   final TextEditingController controller;
   final String? hintText;
   final IconData? prefixIcon;
+  final Color prefixIconColor;
   final bool obscureText;
   final Widget? suffixIcon;
   final Color backgroundColor;
   final Color? borderColor;
   final TextInputType? keyboardType;
   final String? Function(String?)? validator;
+  final String? errorText;
   final bool enabled;
   final TextInputAction? textInputAction;
   final ValueChanged<String>? onFieldSubmitted;
-  final int maxLines;
+  final int? minLines;
+  final int? maxLines;
+  final int? maxLength;
+  final ValueChanged<String>? onChanged;
   final bool readOnly;
   final double borderWidth;
 
@@ -56,7 +67,11 @@ class CustomTextField extends StatelessWidget {
       textInputAction: textInputAction,
       onFieldSubmitted: onFieldSubmitted,
       validator: validator,
-      maxLines: maxLines,
+      forceErrorText: errorText,
+      minLines: minLines,
+      maxLines: obscureText ? 1 : maxLines,
+      maxLength: maxLength,
+      onChanged: onChanged,
       readOnly: readOnly,
       style: GoogleFonts.poppins(
         fontSize: 16,
@@ -73,7 +88,7 @@ class CustomTextField extends StatelessWidget {
           color: AppColors.black.withValues(alpha: 0.4),
         ),
         prefixIcon: prefixIcon != null
-            ? Icon(prefixIcon, color: AppColors.black, size: 24)
+            ? Icon(prefixIcon, color: prefixIconColor, size: 24)
             : null,
         suffixIcon: suffixIcon,
         contentPadding: const EdgeInsets.symmetric(
