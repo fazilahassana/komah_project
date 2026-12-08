@@ -1,5 +1,7 @@
-import '../data/service_catalog.dart';
+import 'dart:convert';
 import 'dart:typed_data';
+
+import '../data/service_catalog.dart';
 
 // [MODEL] Status tampilan form/proses.
 enum OrderStatus { initial, filled, loading, success, error }
@@ -37,18 +39,17 @@ extension OrderProgressLabel on OrderProgress {
 class Order {
   final int? id;
   final String service;
-  final String pickup;        // Orang/Barang: lokasi jemput. Makanan: lokasi kantin
-  final String destination;   // tujuan / lokasi pengantaran
-  final int passengers;       // Antar Orang: tetap 1
+  final String pickup; // Orang/Barang: lokasi jemput. Makanan: nama kantin
+  final String destination; // tujuan / lokasi pengantaran
+  final int passengers; // Antar Orang: tetap 1
   final String note;
 
   // Field khusus layanan (null jika tidak relevan)
-  final String? canteen;      // Antar Makanan
-  final String? menu;         // Antar Makanan
-  final int foodEstimate;     // Antar Makanan: perkiraan talangan
+  final String? canteen; // Antar Makanan
+  final String? menu; // Antar Makanan
+  final int foodEstimate; // Antar Makanan: perkiraan talangan
   final String? itemCategory; // Antar Barang
   final Uint8List? photo; // Antar Barang: foto opsional
-  final String? photoPath;    // Antar Barang: foto opsional
 
   final String? orderNumber;
   final DateTime? createdAt;
@@ -68,7 +69,6 @@ class Order {
     this.foodEstimate = 0,
     this.itemCategory,
     this.photo,
-    this.photoPath,
     this.orderNumber,
     this.createdAt,
     this.updatedAt,
@@ -93,6 +93,29 @@ class Order {
   int get fare => ServiceCatalog.baseFare(service);
   int get total => fare + foodEstimate;
 
+  // [API] Membuat Order dari JSON server.
+  factory Order.fromJson(Map<String, dynamic> j) {
+    final photo = j['photo'] as String?;
+    return Order(
+      id: j['id'] as int?,
+      service: j['service'] as String,
+      pickup: j['pickup'] as String,
+      destination: j['destination'] as String,
+      passengers: (j['passengers'] as num?)?.toInt() ?? 1,
+      note: (j['note'] as String?) ?? '',
+      canteen: j['canteen'] as String?,
+      menu: j['menu'] as String?,
+      foodEstimate: (j['foodEstimate'] as num?)?.toInt() ?? 0,
+      itemCategory: j['itemCategory'] as String?,
+      photo: (photo == null || photo.isEmpty) ? null : base64Decode(photo),
+      orderNumber: j['orderNumber'] as String?,
+      createdAt: DateTime.tryParse(j['createdAt'] ?? '')?.toLocal(),
+      updatedAt: DateTime.tryParse(j['updatedAt'] ?? '')?.toLocal(),
+      progress: _progressFromApi(j['status'] as String?),
+      cancelReason: j['cancelReason'] as String?,
+    );
+  }
+
   Order copyWith({
     int? id,
     String? pickup,
@@ -103,7 +126,6 @@ class Order {
     int? foodEstimate,
     String? itemCategory,
     Uint8List? photo,
-    String? photoPath,
     String? orderNumber,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -122,7 +144,6 @@ class Order {
       foodEstimate: foodEstimate ?? this.foodEstimate,
       itemCategory: itemCategory ?? this.itemCategory,
       photo: photo ?? this.photo,
-      photoPath: photoPath ?? this.photoPath,
       orderNumber: orderNumber ?? this.orderNumber,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -142,5 +163,24 @@ class Order {
     final hh = d.hour.toString().padLeft(2, '0');
     final mm = d.minute.toString().padLeft(2, '0');
     return '${d.day} ${months[d.month - 1]} ${d.year}, $hh.$mm';
+  }
+}
+
+// Di luar class agar bisa dipanggil dari factory fromJson.
+// Mengubah teks status dari server menjadi enum OrderProgress.
+OrderProgress _progressFromApi(String? s) {
+  switch (s) {
+    case 'driver_found':
+      return OrderProgress.driverFound;
+    case 'driver_on_the_way':
+      return OrderProgress.driverOnTheWay;
+    case 'in_progress':
+      return OrderProgress.inProgress;
+    case 'done':
+      return OrderProgress.done;
+    case 'cancelled':
+      return OrderProgress.cancelled;
+    default:
+      return OrderProgress.waiting;
   }
 }

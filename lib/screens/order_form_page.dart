@@ -448,7 +448,7 @@ class _OrderFormPageState extends State<OrderFormPage> {
                         ] else ...[
                           _label('Lokasi Jemput'),
                           _textField(_pickupController,
-                              hint: 'Contoh: Kos FTI',
+                              hint: 'Contoh: FTI',
                               icon: Icons.location_on,
                               validator: _validatePickup),
                           const SizedBox(height: AppSpacing.lg),

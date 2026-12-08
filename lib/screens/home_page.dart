@@ -22,9 +22,31 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   // [NAVIGATION] Buka halaman lain, lalu muat ulang saat kembali.
+    bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  // [ASYNC] Ambil pesanan dari server, lalu perbarui tampilan.
+  Future<void> _load() async {
+    setState(() {
+      _loading = OrderRepository().orders.isEmpty; // spinner hanya saat kosong
+      _error = null;
+    });
+    try {
+      await OrderRepository().loadOrders();
+    } catch (e) {
+      _error = e.toString();
+    }
+    if (mounted) setState(() => _loading = false);
+  }
   Future<void> _go(String route, {Object? args}) async {
     await Navigator.pushNamed(context, route, arguments: args);
-    if (mounted) setState(() {});
+        if (mounted) _load();
   }
 
   void _logout() {
@@ -267,7 +289,18 @@ class _HomePageState extends State<HomePage> {
               ),
               const SizedBox(height: AppSpacing.md),
               // [FEEDBACK] Pesan kosong jika belum ada pesanan.
-              if (latest == null)
+                            if (_loading)
+                const Center(
+                    child: Padding(
+                  padding: EdgeInsets.all(AppSpacing.lg),
+                  child: CircularProgressIndicator(color: AppColors.primary),
+                ))
+              else if (_error != null)
+                Column(children: [
+                  Text(_error!, style: AppTextStyles.errorText),
+                  TextButton(onPressed: _load, child: const Text('Coba Lagi')),
+                ])
+              else if (latest == null)
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(AppSpacing.lg),

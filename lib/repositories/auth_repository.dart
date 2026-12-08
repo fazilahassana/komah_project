@@ -1,3 +1,9 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
 import '../models/user_model.dart';
 
 /// [STATE] Status proses autentikasi.
@@ -12,24 +18,20 @@ class AuthException implements Exception {
   String toString() => message;
 }
 
-/// Repository dummy (tanpa backend). Data disimpan di memori.
+/// Repository autentikasi: terhubung ke KOMah API (MySQL).
 class AuthRepository {
   AuthRepository._();
   static final AuthRepository instance = AuthRepository._();
 
-  // Akun contoh: yaya@komah.com atau 081234567890, sandi: komah123
-  final List<UserModel> _users = [
-    const UserModel(
-      name: 'Yaya',
-      identifier: 'yaya@komah.com',
-      password: 'komah123',
-    ),
-    const UserModel(
-      name: 'Yaya',
-      identifier: '081234567890',
-      password: 'komah123',
-    ),
-  ];
+  /// Emulator Android memakai 10.0.2.2, Chrome/desktop memakai localhost.
+  static String get _baseUrl {
+    const custom = String.fromEnvironment('API_URL');
+    if (custom.isNotEmpty) return custom;
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      return 'http://10.0.2.2:3000';
+    }
+    return 'http://localhost:3000';
+  }
 
   UserModel? _currentUser;
   UserModel? get currentUser => _currentUser;
@@ -43,51 +45,56 @@ class AuthRepository {
     return value;
   }
 
-  /// Simulasi login (delay 2 detik seperti request jaringan).
   Future<UserModel> login({
     required String identifier,
     required String password,
   }) async {
-    await Future.delayed(const Duration(seconds: 2));
-
-    final id = normalizeIdentifier(identifier);
-    final matches = _users.where(
-      (u) => u.identifier == id && u.password == password,
-    );
-
-    if (matches.isEmpty) {
-      throw const AuthException('Email/nomor HP atau kata sandi salah.');
-    }
-
-    _currentUser = matches.first;
-    return _currentUser!;
+    final data = await _post('/auth/login', {
+      'identifier': identifier.trim(),
+      'password': password,
+    });
+    return _currentUser = UserModel.fromJson(data);
   }
 
-  /// Simulasi registrasi.
   Future<UserModel> register({
     required String name,
     required String identifier,
     required String password,
   }) async {
-    await Future.delayed(const Duration(seconds: 2));
-
-    final id = normalizeIdentifier(identifier);
-    if (_users.any((u) => u.identifier == id)) {
-      throw AuthException(
-        id.contains('@')
-            ? 'Email sudah terdaftar.'
-            : 'Nomor HP sudah terdaftar.',
-      );
-    }
-
-    final user = UserModel(
-      name: name.trim(),
-      identifier: id,
-      password: password,
-    );
-    _users.add(user);
-    return user;
+    final data = await _post('/auth/register', {
+      'name': name.trim(),
+      'identifier': identifier.trim(),
+      'password': password,
+    });
+    return UserModel.fromJson(data);
   }
 
   void logout() => _currentUser = null;
+
+  Future<Map<String, dynamic>> _post(
+    String path,
+    Map<String, String> body,
+  ) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$_baseUrl$path'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode(body),
+          )
+          .timeout(const Duration(seconds: 10));
+
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return data;
+      }
+      throw AuthException(data['message'] as String? ?? 'Permintaan gagal.');
+    } on TimeoutException {
+      throw const AuthException('Server tidak merespons. Cek koneksi API.');
+    } on http.ClientException {
+      throw const AuthException('Tidak bisa terhubung ke server.');
+    } on FormatException {
+      throw const AuthException('Respons server tidak valid.');
+    }
+  }
 }

@@ -1,114 +1,152 @@
-import '../models/order.dart';
+import 'dart:async';
+import 'dart:convert';
 
-// [REPOSITORY] Repository dummy (data di memori, tanpa backend).
-// Nanti diganti pemanggilan API tanpa mengubah layar.
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
+import '../models/order.dart';
+import 'auth_repository.dart';
+
+// Pesan error dari server/jaringan, siap ditampilkan ke pengguna.
+class ApiException implements Exception {
+  const ApiException(this.message);
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+// [REPOSITORY] Memanggil REST API komah_api. Layar tidak tahu detail HTTP.
 class OrderRepository {
   static final OrderRepository _instance = OrderRepository._();
   factory OrderRepository() => _instance;
   OrderRepository._();
 
-  int _counter = 123; // nomor pesanan
-  int _nextId = 1;
-  final List<Order> _orders = [];
+  // Chrome: localhost. Emulator Android: 10.0.2.2.
+  // HP asli: ganti dengan IP laptop, contoh 'http://192.168.1.5:3000'.
+  static String get baseUrl {
+    if (kIsWeb) return 'http://localhost:3000';
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      return 'http://10.0.2.2:3000';
+    }
+    return 'http://localhost:3000';
+  }
 
-  // Semua pesanan, terbaru di atas.
-  List<Order> get orders => List.unmodifiable(_orders.reversed);
+  static const _headers = {'Content-Type': 'application/json'};
 
-  // Aktif: belum selesai dan belum dibatalkan.
-  List<Order> get activeOrders => orders
+  // Cache hasil terakhir, dibaca layar secara sinkron setelah loadOrders().
+  List<Order> _cache = [];
+
+  List<Order> get orders => List.unmodifiable(_cache);
+
+  List<Order> get activeOrders => _cache
       .where((o) =>
           o.progress != OrderProgress.done &&
           o.progress != OrderProgress.cancelled)
       .toList();
 
-  // Riwayat: selesai atau dibatalkan.
-  List<Order> get historyOrders => orders
+  List<Order> get historyOrders => _cache
       .where((o) =>
           o.progress == OrderProgress.done ||
           o.progress == OrderProgress.cancelled)
       .toList();
 
-  Order? findById(int id) {
-    for (final o in _orders) {
-      if (o.id == id) return o;
+  // Satu pintu semua request: timeout, error jaringan, dan pesan server.
+  Future<dynamic> _call(Future<http.Response> Function() request) async {
+    http.Response r;
+    try {
+      r = await request().timeout(const Duration(seconds: 10));
+    } on TimeoutException {
+      throw const ApiException('Server tidak merespons. Coba lagi.');
+    } catch (_) {
+      throw const ApiException(
+          'Tidak dapat terhubung ke server. Pastikan server menyala.');
     }
-    return null;
+
+    dynamic body;
+    try {
+      body = jsonDecode(r.body);
+    } catch (_) {
+      body = null;
+    }
+    if (r.statusCode >= 200 && r.statusCode < 300) return body;
+
+    final msg = (body is Map && body['message'] is String)
+        ? body['message'] as String
+        : 'Terjadi kesalahan pada server.';
+    throw ApiException(msg);
   }
 
-  // [FR-01] Membuat pesanan. Mengembalikan Order yang sudah tersimpan.
+  Map<String, dynamic> _body(Order o) => {
+        'userId': AuthRepository.instance.currentUser?.identifier,
+        'service': o.service,
+        'pickup': o.pickup,
+        'destination': o.destination,
+        'note': o.note,
+        'canteen': o.canteen,
+        'menu': o.menu,
+        'foodEstimate': o.foodEstimate,
+        'itemCategory': o.itemCategory,
+        'photo': o.photo == null ? null : base64Encode(o.photo!),
+      };
+
+  // Simpan hasil dari server ke cache (ganti jika id sama, atau taruh di atas).
+  Order _upsert(Order o) {
+    final i = _cache.indexWhere((e) => e.id == o.id);
+    if (i >= 0) {
+      _cache[i] = o;
+    } else {
+      _cache.insert(0, o);
+    }
+    return o;
+  }
+
+  // [READ] Ambil pesanan milik user yang login ke cache.
+  Future<void> loadOrders() async {
+    final userId = AuthRepository.instance.currentUser?.identifier;
+    final uri = Uri.parse('$baseUrl/orders').replace(
+      queryParameters: userId == null ? null : {'userId': userId},
+    );
+    final list = await _call(() => http.get(uri)) as List<dynamic>;
+    _cache = list
+        .map((e) => Order.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  // [CREATE] FR-01. Nomor pesanan dibuat server.
   Future<Order> createOrder(Order order) async {
-    await Future.delayed(const Duration(seconds: 2));
-    final now = DateTime.now();
-    final saved = order.copyWith(
-      id: _nextId++,
-      orderNumber: '#KMH${_counter.toString().padLeft(5, '0')}',
-      createdAt: now,
-      updatedAt: now,
-      progress: OrderProgress.waiting,
-    );
-    _counter++;
-    _orders.add(saved);
-    return saved;
+    final data = await _call(() => http.post(
+          Uri.parse('$baseUrl/orders'),
+          headers: _headers,
+          body: jsonEncode(_body(order)),
+        ));
+    return _upsert(Order.fromJson(data as Map<String, dynamic>));
   }
 
-  // [FR-02] Ubah pesanan. Ditolak jika sudah diterima driver.
-  // Mengganti isi pesanan dengan [edited] (field sistem tetap).
+  // [UPDATE] FR-02. Server menolak jika sudah diterima driver.
   Future<Order> updateOrder(Order edited) async {
-    await Future.delayed(const Duration(seconds: 1));
-    final i = _orders.indexWhere((o) => o.id == edited.id);
-    if (i < 0) throw Exception('Pesanan tidak ditemukan.');
-    if (!_orders[i].canEdit) {
-      throw Exception('Pesanan sudah diterima driver dan tidak bisa diubah.');
-    }
-    final updated = _orders[i].copyWith(
-      pickup: edited.pickup,
-      destination: edited.destination,
-      note: edited.note,
-      canteen: edited.canteen,
-      menu: edited.menu,
-      foodEstimate: edited.foodEstimate,
-      itemCategory: edited.itemCategory,
-      photo: edited.photo,
-      photoPath: edited.photoPath,
-      updatedAt: DateTime.now(),
-    );
-    _orders[i] = updated;
-    return updated;
+    final data = await _call(() => http.put(
+          Uri.parse('$baseUrl/orders/${edited.id}'),
+          headers: _headers,
+          body: jsonEncode(_body(edited)),
+        ));
+    return _upsert(Order.fromJson(data as Map<String, dynamic>));
   }
 
-  // [FR-03] Batalkan (soft delete): data tetap ada di riwayat.
+  // [SOFT DELETE] FR-03. Data tetap ada dengan status Dibatalkan.
   Future<Order> cancelOrder(int id, String reason) async {
-    await Future.delayed(const Duration(seconds: 1));
-    final i = _orders.indexWhere((o) => o.id == id);
-    if (i < 0) throw Exception('Pesanan tidak ditemukan.');
-    if (!_orders[i].canCancel) {
-      throw Exception('Pesanan ini tidak dapat dibatalkan.');
-    }
-    final cancelled = _orders[i].copyWith(
-      progress: OrderProgress.cancelled,
-      cancelReason: reason,
-      updatedAt: DateTime.now(),
-    );
-    _orders[i] = cancelled;
-    return cancelled;
+    final data = await _call(() => http.patch(
+          Uri.parse('$baseUrl/orders/$id/cancel'),
+          headers: _headers,
+          body: jsonEncode({'reason': reason}),
+        ));
+    return _upsert(Order.fromJson(data as Map<String, dynamic>));
   }
 
-  // [FR-04] Simulasi driver: maju ke status berikutnya (untuk demo).
+  // [STATUS] FR-04. Simulasi driver: maju ke status berikutnya.
   Future<Order> advanceStatus(int id) async {
-    final i = _orders.indexWhere((o) => o.id == id);
-    if (i < 0) throw Exception('Pesanan tidak ditemukan.');
-    const flow = [
-      OrderProgress.waiting,
-      OrderProgress.driverFound,
-      OrderProgress.driverOnTheWay,
-      OrderProgress.inProgress,
-      OrderProgress.done,
-    ];
-    final at = flow.indexOf(_orders[i].progress);
-    if (at < 0 || at == flow.length - 1) return _orders[i];
-    final next =
-        _orders[i].copyWith(progress: flow[at + 1], updatedAt: DateTime.now());
-    _orders[i] = next;
-    return next;
+    final data = await _call(
+        () => http.patch(Uri.parse('$baseUrl/orders/$id/advance')));
+    return _upsert(Order.fromJson(data as Map<String, dynamic>));
   }
 }

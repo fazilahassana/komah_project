@@ -46,3 +46,7 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+komah_api/node_modules/
+komah_api/komah.db
+node_modules/

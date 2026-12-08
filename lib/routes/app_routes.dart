@@ -81,7 +81,6 @@ class AppRoutes {
         splash: (_) => const SplashPage(),
         onboarding: (_) => const OnboardingPage(),
         login: (_) => const LoginPage(),
-        register: (_) => const RegisterPage(),
         home: (_) => const HomePage(),
       };
 
@@ -91,6 +90,10 @@ class AppRoutes {
       case selectService:
         return _page<void>(const SelectServicePage(), settings);
 
+      case register:
+        // Mengembalikan String (email/HP) ke Login setelah berhasil daftar.
+        return _page<String>(const RegisterPage(), settings);
+        
       case orderForm:
         // String = layanan (form baru). Order = form terisi (Ubah / Pesan Lagi).
         final args = settings.arguments;
