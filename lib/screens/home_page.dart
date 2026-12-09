@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:komah_project/features/campus_spots/models/campus_spot.dart';
+import 'package:komah_project/features/campus_spots/models/spot_role.dart';
+import 'package:komah_project/features/campus_spots/providers/campus_spot_provider.dart';
+import 'package:provider/provider.dart';
 
 import '../data/service_catalog.dart';
 import '../repositories/auth_repository.dart';
@@ -25,6 +29,21 @@ class _HomePageState extends State<HomePage> {
   Future<void> _go(String route, {Object? args}) async {
     await Navigator.pushNamed(context, route, arguments: args);
     if (mounted) setState(() {});
+  }
+
+  Future<void> _openCampusSpots() async {
+    context.read<CampusSpotProvider>().resetBrowsingState();
+    final result = await Navigator.pushNamed(context, AppRoutes.campusSpots);
+    if (!mounted || result is! LocationSelectionResult) return;
+    final msg = result.role == SpotRole.pickup
+        ? 'Lokasi jemput diatur ke ${result.spot.name}'
+        : 'Tujuan diatur ke ${result.spot.name}';
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(
+        content: Text(msg),
+        behavior: SnackBarBehavior.floating,
+      ));
   }
 
   void _logout() {
@@ -77,12 +96,20 @@ class _HomePageState extends State<HomePage> {
                         style:
                             AppTextStyles.screenTitle.copyWith(fontSize: 20)),
                   ]),
-                  IconButton(
-                    tooltip: 'Keluar',
-                    onPressed: _logout,
-                    icon: const Icon(Icons.logout_rounded,
-                        color: AppColors.textPrimary),
-                  ),
+                  Row(children: [
+                    IconButton(
+                      tooltip: 'Notifikasi',
+                      onPressed: () => _go(AppRoutes.notifications),
+                      icon: const Icon(Icons.notifications_none_rounded,
+                          color: AppColors.textPrimary),
+                    ),
+                    IconButton(
+                      tooltip: 'Keluar',
+                      onPressed: _logout,
+                      icon: const Icon(Icons.logout_rounded,
+                          color: AppColors.textPrimary),
+                    ),
+                  ]),
                 ],
               ),
               const SizedBox(height: AppSpacing.lg),
@@ -141,31 +168,35 @@ class _HomePageState extends State<HomePage> {
               ),
               const SizedBox(height: AppSpacing.lg),
 
-              // ── Search (hiasan) ──
-              Container(
-                height: 52,
-                padding: const EdgeInsets.only(left: AppSpacing.lg, right: 6),
-                decoration: BoxDecoration(
-                  color: AppColors.white,
-                  borderRadius: BorderRadius.circular(26),
-                  border: Border.all(color: AppColors.cardBorder),
+              // ── Search (membuka Titik Populer Kampus) ──
+              InkWell(
+                borderRadius: BorderRadius.circular(26),
+                onTap: _openCampusSpots,
+                child: Container(
+                  height: 52,
+                  padding: const EdgeInsets.only(left: AppSpacing.lg, right: 6),
+                  decoration: BoxDecoration(
+                    color: AppColors.white,
+                    borderRadius: BorderRadius.circular(26),
+                    border: Border.all(color: AppColors.cardBorder),
+                  ),
+                  child: Row(children: [
+                    const Icon(Icons.search, color: AppColors.textSecondary),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Text('Mau pesan apa? Ketik tujuan',
+                          style: AppTextStyles.screenSubtitle),
+                    ),
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: const BoxDecoration(
+                          color: AppColors.brandPurple, shape: BoxShape.circle),
+                      child: const Icon(Icons.arrow_forward_rounded,
+                          color: AppColors.white, size: 20),
+                    ),
+                  ]),
                 ),
-                child: Row(children: [
-                  const Icon(Icons.search, color: AppColors.textSecondary),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Text('Mau pesan apa? Ketik tujuan',
-                        style: AppTextStyles.screenSubtitle),
-                  ),
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: const BoxDecoration(
-                        color: AppColors.brandPurple, shape: BoxShape.circle),
-                    child: const Icon(Icons.arrow_forward_rounded,
-                        color: AppColors.white, size: 20),
-                  ),
-                ]),
               ),
               const SizedBox(height: AppSpacing.lg),
 
@@ -248,6 +279,64 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ),
                   if (s != 'Antar Barang') const SizedBox(width: AppSpacing.md),
+                ],
+              ]),
+              const SizedBox(height: AppSpacing.xl),
+
+              // ── Pintasan Fitur Lainnya (Alamat Favorit, Titik Populer, Lacak) ──
+              Text('Fitur Lainnya', style: AppTextStyles.cardTitle),
+              const SizedBox(height: AppSpacing.md),
+              Row(children: [
+                for (final item in [
+                  (
+                    'Alamat Favorit',
+                    Icons.location_on_outlined,
+                    () => _go(AppRoutes.favoriteAddresses),
+                  ),
+                  (
+                    'Titik Populer',
+                    Icons.explore_outlined,
+                    _openCampusSpots,
+                  ),
+                  (
+                    'Lacak Pesanan',
+                    Icons.route_rounded,
+                    () => _go(AppRoutes.orderHistory),
+                  ),
+                ]) ...[
+                  Expanded(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: item.$3,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            vertical: AppSpacing.md, horizontal: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: AppColors.cardBorder),
+                        ),
+                        child: Column(children: [
+                          Container(
+                            width: 48,
+                            height: 48,
+                            decoration: BoxDecoration(
+                              color: AppColors.softPurple,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Icon(item.$2, color: AppColors.brandPurple),
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          Text(item.$1,
+                              textAlign: TextAlign.center,
+                              style: AppTextStyles.fieldLabel
+                                  .copyWith(fontSize: 12)),
+                        ]),
+                      ),
+                    ),
+                  ),
+                  if (item.$1 != 'Lacak Pesanan')
+                    const SizedBox(width: AppSpacing.md),
                 ],
               ]),
               const SizedBox(height: AppSpacing.xl),

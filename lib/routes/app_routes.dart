@@ -13,13 +13,10 @@ import 'package:komah_project/features/order_tracking/screens/order_history_scre
 import 'package:komah_project/features/order_tracking/screens/order_tracking_screen.dart';
 import '../models/item.dart';
 import '../models/order.dart';
-import '../screens/address_form_screen.dart' as legacy;
-import '../screens/address_list_screen.dart' as legacy;
 import '../screens/catatan_form_screen.dart';
 import '../screens/detail_screen.dart';
 import '../screens/home_page.dart';
 import '../screens/login_page.dart';
-import '../screens/map_picker_screen.dart' as legacy;
 import '../screens/not_found_screen.dart';
 import '../screens/onboarding_page.dart';
 import '../screens/order_cancel_page.dart';
@@ -30,7 +27,6 @@ import '../screens/order_success_page.dart';
 import '../screens/orders_page.dart';
 import '../screens/processing_page.dart';
 import '../screens/register_page.dart';
-import '../screens/save_flow_screens.dart' as legacy;
 import '../screens/select_service_page.dart';
 import '../screens/splash_page.dart';
 
@@ -165,7 +161,7 @@ class AppRoutes {
       case campusSpots:
         return _page<LocationSelectionResult?>(const CampusSpotScreen(), settings);
 
-      // ── Rute legacy ──
+      // ── Rute legacy (diarahkan ke layar desain terbaru) ──
       case detail:
         final args = settings.arguments;
         if (args is Item) {
@@ -175,17 +171,17 @@ class AppRoutes {
       case catatanForm:
         return _page<String>(const CatatanFormScreen(), settings);
       case alamat:
-        return _page<void>(const legacy.AddressListScreen(), settings);
+        return _page<void>(const FavoriteAddressListScreen(), settings);
       case alamatTambah:
-        return _page<void>(const legacy.AddressFormScreen(), settings);
+        return _page<void>(const AddressFormScreen(), settings);
       case alamatPeta:
-        return _page<Object?>(const legacy.MapPickerScreen(), settings);
+        return _page<Object?>(const MapPickerScreen(), settings);
       case alamatMenyimpan:
-        return _page<void>(const legacy.SavingScreen(), settings);
+        return _page<void>(const SavingAddressScreen(), settings);
       case alamatBerhasil:
-        return _page<void>(const legacy.SaveSuccessScreen(), settings);
+        return _page<void>(const AddressSavedScreen(), settings);
       case alamatMenghapus:
-        return _page<Object?>(const legacy.DeletingScreen(), settings);
+        return _page<Object?>(const DeletingAddressScreen(), settings);
     }
     return null;
   }
