@@ -1,11 +1,22 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
+import '../../../core/services/api_config.dart';
 import '../models/campus_spot.dart';
 import '../models/spot_role.dart';
 
 /// Layer interaksi fitur Titik Populer Kampus (09b & 09c).
 class CampusSpotProvider extends ChangeNotifier {
-  CampusSpotProvider({List<CampusSpot>? initialSpots})
-      : _allSpots = List<CampusSpot>.unmodifiable(initialSpots ?? _defaultSpots());
+  CampusSpotProvider({
+    List<CampusSpot>? initialSpots,
+    this.enableApi = true,
+  }) : _allSpots = List<CampusSpot>.unmodifiable(initialSpots ?? _defaultSpots());
+
+  final bool enableApi;
+  static const Duration _timeout = Duration(seconds: 4);
 
   static List<CampusSpot> _defaultSpots() => const [
         // Fakultas
@@ -79,13 +90,14 @@ class CampusSpotProvider extends ChangeNotifier {
         ),
       ];
 
-  final List<CampusSpot> _allSpots;
+  List<CampusSpot> _allSpots;
   String _query = '';
   SpotCategory? _activeCategory;
   CampusSpot? _selectedSpot;
   SpotRole? _chosenRole;
   CampusSpot? _pickupSpot;
   CampusSpot? _destinationSpot;
+  bool _isLoading = false;
 
   List<CampusSpot> get allSpots => _allSpots;
   String get query => _query;
@@ -96,6 +108,51 @@ class CampusSpotProvider extends ChangeNotifier {
   CampusSpot? get destinationSpot => _destinationSpot;
   bool get hasQuery => _query.isNotEmpty;
   bool get canConfirm => _selectedSpot != null;
+  bool get isLoading => _isLoading;
+
+  /// Mengambil daftar titik populer kampus dan pilihan terakhir dari MySQL.
+  Future<void> loadSpots() async {
+    if (!enableApi) return;
+    _isLoading = true;
+    notifyListeners();
+    try {
+      final spotsUri = Uri.parse('${ApiConfig.baseUrl}/campus-spots');
+      final selUri = Uri.parse('${ApiConfig.baseUrl}/campus-spots/selection').replace(
+        queryParameters: {'userId': ApiConfig.currentUserId},
+      );
+      final responses = await Future.wait([
+        http.get(spotsUri).timeout(_timeout),
+        http.get(selUri).timeout(_timeout),
+      ]);
+
+      final spotsRes = responses[0];
+      if (spotsRes.statusCode == 200) {
+        final decoded = jsonDecode(spotsRes.body) as List<dynamic>;
+        if (decoded.isNotEmpty) {
+          _allSpots = List<CampusSpot>.unmodifiable(
+            decoded.map((e) => CampusSpot.fromJson(e as Map<String, dynamic>)),
+          );
+        }
+      }
+
+      final selRes = responses[1];
+      if (selRes.statusCode == 200) {
+        final map = jsonDecode(selRes.body) as Map<String, dynamic>;
+        if (map['pickupSpot'] is Map<String, dynamic>) {
+          _pickupSpot = CampusSpot.fromJson(map['pickupSpot'] as Map<String, dynamic>);
+        }
+        if (map['destinationSpot'] is Map<String, dynamic>) {
+          _destinationSpot =
+              CampusSpot.fromJson(map['destinationSpot'] as Map<String, dynamic>);
+        }
+      }
+    } catch (_) {
+      // Tetap gunakan data bawaan jika server tidak terjangkau.
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
 
   /// Menerapkan kategori aktif dan kata kunci pencarian sekaligus.
   List<CampusSpot> get filteredSpots {
@@ -167,7 +224,7 @@ class CampusSpotProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Menyimpan titik terpilih sebagai Lokasi Jemput atau Tujuan.
+  /// Menyimpan titik terpilih sebagai Lokasi Jemput atau Tujuan ke state dan MySQL.
   LocationSelectionResult? confirmRole(SpotRole role) {
     final spot = _selectedSpot;
     if (spot == null) return null;
@@ -178,7 +235,70 @@ class CampusSpotProvider extends ChangeNotifier {
       _destinationSpot = spot;
     }
     notifyListeners();
+    if (enableApi) {
+      unawaited(_saveSelectionRemote(spot, role));
+    }
     return LocationSelectionResult(spot: spot, role: role);
+  }
+
+  /// Menyimpan lokasi kustom dari GPS atau pin Maps sebagai Lokasi Jemput atau Tujuan (FR-05).
+  LocationSelectionResult confirmCustomLocation({
+    required String name,
+    required SpotRole role,
+    required String source,
+    double? latitude,
+    double? longitude,
+    String? subtitle,
+  }) {
+    final cleanedName = name.trim();
+    final effectiveSubtitle = (subtitle != null && subtitle.trim().isNotEmpty)
+        ? subtitle.trim()
+        : (source == 'gps' ? 'Lokasi GPS saat ini' : 'Pin pada Peta');
+    final spot = CampusSpot(
+      id: '$source-${DateTime.now().millisecondsSinceEpoch}',
+      name: cleanedName,
+      subtitle: effectiveSubtitle,
+      category: SpotCategory.gerbang,
+      distanceKm: 0.0,
+      latitude: latitude,
+      longitude: longitude,
+      source: source,
+    );
+    _chosenRole = role;
+    if (role == SpotRole.pickup) {
+      _pickupSpot = spot;
+    } else {
+      _destinationSpot = spot;
+    }
+    notifyListeners();
+    if (enableApi) {
+      unawaited(_saveSelectionRemote(spot, role));
+    }
+    return LocationSelectionResult(spot: spot, role: role);
+  }
+
+  Future<void> _saveSelectionRemote(CampusSpot spot, SpotRole role) async {
+    try {
+      final uri = Uri.parse('${ApiConfig.baseUrl}/campus-spots/selection');
+      await http
+          .post(
+            uri,
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'userId': ApiConfig.currentUserId,
+              'spotId': spot.id,
+              'role': role.name,
+              'name': spot.name,
+              'subtitle': spot.subtitle,
+              'latitude': spot.latitude,
+              'longitude': spot.longitude,
+              'source': spot.source,
+            }),
+          )
+          .timeout(_timeout);
+    } catch (_) {
+      // Abaikan jika offline.
+    }
   }
 
   /// Mengatur ulang filter & pilihan saat membuka ulang layar tanpa menghapus hasil tersimpan.

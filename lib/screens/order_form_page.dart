@@ -2,6 +2,10 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:komah_project/features/campus_spots/models/campus_spot.dart';
+import 'package:komah_project/features/campus_spots/models/spot_role.dart';
+import 'package:komah_project/features/campus_spots/providers/campus_spot_provider.dart';
+import 'package:provider/provider.dart';
 
 import '../data/service_catalog.dart';
 import '../models/order.dart';
@@ -68,6 +72,18 @@ class _OrderFormPageState extends State<OrderFormPage> {
       _menu = o.menu;
       _category = o.itemCategory;
       _photo = o.photo;
+    } else {
+      try {
+        final spotProvider = context.read<CampusSpotProvider>();
+        if (!_isFood && spotProvider.pickupSpot != null) {
+          _pickupController.text = spotProvider.pickupSpot!.name;
+        }
+        if (spotProvider.destinationSpot != null) {
+          _destinationController.text = spotProvider.destinationSpot!.name;
+        }
+      } catch (_) {
+        // Aman jika OrderFormPage dirender terpisah tanpa MultiProvider.
+      }
     }
     _pickupController.addListener(_updateStatus);
     _destinationController.addListener(_updateStatus);
@@ -128,6 +144,27 @@ class _OrderFormPageState extends State<OrderFormPage> {
         content: Text(m),
         behavior: SnackBarBehavior.floating,
       ));
+  }
+
+  Future<void> _openCampusSpots() async {
+    FocusScope.of(context).unfocus();
+    try {
+      context.read<CampusSpotProvider>().resetBrowsingState();
+    } catch (_) {}
+
+    final result = await Navigator.pushNamed(context, AppRoutes.campusSpots);
+    if (!mounted || result is! LocationSelectionResult) return;
+
+    if (result.role == SpotRole.pickup && !_isFood) {
+      _pickupController.text = result.spot.name;
+      _snack('Lokasi jemput diisi: ${result.spot.name}');
+    } else {
+      _destinationController.text = result.spot.name;
+      _snack(
+        '${_isFood ? 'Lokasi pengantaran' : 'Tujuan'} diisi: ${result.spot.name}',
+      );
+    }
+    _updateStatus();
   }
 
   // [INPUT/EVENT] Ambil foto dari kamera atau galeri.
@@ -216,6 +253,7 @@ class _OrderFormPageState extends State<OrderFormPage> {
     TextEditingController c, {
     required String hint,
     IconData? icon,
+    Widget? suffixIcon,
     String? Function(String?)? validator,
     int maxLines = 1,
   }) =>
@@ -224,11 +262,52 @@ class _OrderFormPageState extends State<OrderFormPage> {
         enabled: !_saving,
         hintText: hint,
         prefixIcon: icon,
+        suffixIcon: suffixIcon,
         backgroundColor: AppColors.white,
         borderColor: AppColors.cardBorder,
         borderWidth: 1,
         maxLines: maxLines,
         validator: validator,
+      );
+
+  Widget _campusSpotIconButton() => IconButton(
+        tooltip: 'Pilih dari Titik Populer / GPS / Maps',
+        onPressed: _saving ? null : _openCampusSpots,
+        icon: const Icon(Icons.explore_outlined, color: AppColors.brandPurple),
+      );
+
+  Widget _campusSpotShortcut() => InkWell(
+        borderRadius: BorderRadius.circular(AppSpacing.inputRadius),
+        onTap: _saving ? null : _openCampusSpots,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
+          ),
+          decoration: BoxDecoration(
+            color: AppColors.softPurple,
+            borderRadius: BorderRadius.circular(AppSpacing.inputRadius),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.explore_outlined,
+                  size: 18, color: AppColors.brandPurple),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  'Pilih dari Titik Populer, GPS, atau Peta',
+                  style: AppTextStyles.fieldLabel.copyWith(
+                    color: AppColors.brandPurple,
+                    fontSize: 12.5,
+                  ),
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded,
+                  size: 18, color: AppColors.brandPurple),
+            ],
+          ),
+        ),
       );
 
   Widget _dropdown({
@@ -420,7 +499,10 @@ class _OrderFormPageState extends State<OrderFormPage> {
                           _textField(_destinationController,
                               hint: 'Contoh: Gedung E UNAND',
                               icon: Icons.location_on,
+                              suffixIcon: _campusSpotIconButton(),
                               validator: _validateDestination),
+                          const SizedBox(height: AppSpacing.sm),
+                          _campusSpotShortcut(),
                           const SizedBox(height: AppSpacing.lg),
                           _label('Daftar Makanan / Minuman'),
                           _dropdown(
@@ -450,13 +532,17 @@ class _OrderFormPageState extends State<OrderFormPage> {
                           _textField(_pickupController,
                               hint: 'Contoh: FTI',
                               icon: Icons.location_on,
+                              suffixIcon: _campusSpotIconButton(),
                               validator: _validatePickup),
                           const SizedBox(height: AppSpacing.lg),
                           _label(_isItem ? 'Tujuan Pengantaran' : 'Tujuan'),
                           _textField(_destinationController,
                               hint: 'Contoh: Gedung E UNAND',
                               icon: Icons.flag_outlined,
+                              suffixIcon: _campusSpotIconButton(),
                               validator: _validateDestination),
+                          const SizedBox(height: AppSpacing.sm),
+                          _campusSpotShortcut(),
                           const SizedBox(height: AppSpacing.lg),
                           if (_isItem) ...[
                             _label('Jenis / Kategori Barang'),

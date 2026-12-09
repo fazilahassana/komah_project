@@ -49,10 +49,16 @@ class _AddressFormScreenState extends State<AddressFormScreen> {
     final result = await Navigator.pushNamed(context, MapPickerScreen.routeName);
     if (!context.mounted || result is! Map) return;
     final address = result['address'];
+    final lat = (result['latitude'] as num?)?.toDouble();
+    final lng = (result['longitude'] as num?)?.toDouble();
     if (address is String && address.trim().isNotEmpty) {
       final cleaned = address.trim();
       _fullAddressController.text = cleaned;
-      context.read<FavoriteAddressProvider>().applyMapAddress(cleaned);
+      context.read<FavoriteAddressProvider>().applyMapAddress(
+            cleaned,
+            latitude: lat,
+            longitude: lng,
+          );
     }
   }
 

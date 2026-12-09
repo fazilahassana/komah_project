@@ -20,11 +20,27 @@ import 'package:komah_project/features/order_tracking/widgets/order_history_card
 import 'package:provider/provider.dart';
 
 /// Layar 17 - Riwayat Pesanan dengan FilterTabs dan State Kosong.
-class OrderHistoryScreen extends StatelessWidget {
+class OrderHistoryScreen extends StatefulWidget {
   const OrderHistoryScreen({super.key});
 
   static const String routeName = '/order-history';
+
+  @override
+  State<OrderHistoryScreen> createState() => _OrderHistoryScreenState();
+}
+
+class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
   static const List<String> _filterLabels = ['Semua', 'Dalam Proses', 'Selesai'];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.read<OrderProvider>().loadOrders();
+      }
+    });
+  }
 
   void _showSnack(BuildContext context, String message) {
     ScaffoldMessenger.of(context)

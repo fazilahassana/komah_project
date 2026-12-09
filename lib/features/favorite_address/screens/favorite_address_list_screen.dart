@@ -25,10 +25,25 @@ import 'package:komah_project/features/order_tracking/screens/order_history_scre
 import 'package:provider/provider.dart';
 
 /// Layar 25a (Daftar), 25e–25g (Menu/Dialog), 25i (Banner Hapus), dan 25j (Kosong).
-class FavoriteAddressListScreen extends StatelessWidget {
+class FavoriteAddressListScreen extends StatefulWidget {
   const FavoriteAddressListScreen({super.key});
 
   static const String routeName = '/favorite-addresses';
+
+  @override
+  State<FavoriteAddressListScreen> createState() => _FavoriteAddressListScreenState();
+}
+
+class _FavoriteAddressListScreenState extends State<FavoriteAddressListScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.read<FavoriteAddressProvider>().loadAddresses();
+      }
+    });
+  }
 
   void _openAddForm(BuildContext context) {
     context.read<FavoriteAddressProvider>().prepareAdd();

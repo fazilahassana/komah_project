@@ -26,6 +26,33 @@ class AppNotification {
   final String orderId;
   final bool isRead;
 
+  factory AppNotification.fromJson(Map<String, dynamic> json) {
+    return AppNotification(
+      id: (json['id'] as String?) ?? '',
+      title: (json['title'] as String?) ?? '',
+      body: (json['body'] as String?) ?? '',
+      timeLabel: (json['timeLabel'] as String?) ?? '',
+      type: _parseType((json['type'] as String?) ?? ''),
+      orderId: (json['orderId'] as String?) ?? '',
+      isRead: json['isRead'] == true || json['isRead'] == 1,
+    );
+  }
+
+  static NotificationType _parseType(String raw) {
+    switch (raw) {
+      case 'tripStarted':
+        return NotificationType.tripStarted;
+      case 'driverArrived':
+        return NotificationType.driverArrived;
+      case 'orderCompleted':
+        return NotificationType.orderCompleted;
+      case 'driverHeadingToPickup':
+      case 'driverOnTheWay':
+      default:
+        return NotificationType.driverHeadingToPickup;
+    }
+  }
+
   AppNotification copyWith({bool? isRead}) {
     return AppNotification(
       id: id,

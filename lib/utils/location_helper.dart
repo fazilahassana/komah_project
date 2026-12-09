@@ -11,9 +11,14 @@ import 'package:latlong2/latlong.dart';
 enum LocationStatus { ok, serviceDisabled, denied, deniedForever, error }
 
 class LocationResult {
-  const LocationResult(this.status, {this.position});
+  const LocationResult(
+    this.status, {
+    this.position,
+    this.isApproximate = false,
+  });
   final LocationStatus status;
   final LatLng? position;
+  final bool isApproximate;
 }
 
 /// Hasil reverse geocoding. [isFallback] true jika hanya berupa teks koordinat.
@@ -74,11 +79,26 @@ class LocationHelper {
       e is TimeoutException || e is http.ClientException;
 
   /// Penanganan izin lokasi: cek GPS (non-Web), minta izin, lalu ambil posisi.
+  /// Mendeteksi koordinat mock bawaan Android Emulator (Googleplex, Mountain View, AS).
+  static bool isDefaultEmulatorLocation(double lat, double lng) {
+    return (lat - 37.4219983).abs() < 0.05 && (lng + 122.084).abs() < 0.05;
+  }
+
+  /// Mendeteksi lokasi terkini perangkat via GPS, atau geolokasi IP bila GPS mengembalikan stub emulator/AS.
   static Future<LocationResult> getCurrentPosition() async {
     try {
       if (!kIsWeb && !await Geolocator.isLocationServiceEnabled()) {
+        final ipPos = await _getIpLocation();
+        if (ipPos != null) {
+          return LocationResult(
+            LocationStatus.ok,
+            position: ipPos,
+            isApproximate: true,
+          );
+        }
         return const LocationResult(LocationStatus.serviceDisabled);
       }
+
       var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
@@ -89,16 +109,79 @@ class LocationHelper {
       if (permission == LocationPermission.denied) {
         return const LocationResult(LocationStatus.denied);
       }
-      final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 15),
-        ),
-      );
-      return LocationResult(LocationStatus.ok, position: LatLng(pos.latitude, pos.longitude));
+
+      LatLng? gpsPoint;
+      try {
+        final pos = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            timeLimit: Duration(seconds: 12),
+          ),
+        );
+        gpsPoint = LatLng(pos.latitude, pos.longitude);
+      } catch (_) {
+        if (!kIsWeb) {
+          final last = await Geolocator.getLastKnownPosition();
+          if (last != null) {
+            gpsPoint = LatLng(last.latitude, last.longitude);
+          }
+        }
+      }
+
+      if (gpsPoint != null &&
+          !isDefaultEmulatorLocation(gpsPoint.latitude, gpsPoint.longitude)) {
+        return LocationResult(LocationStatus.ok, position: gpsPoint);
+      }
+
+      // Emulator Android default mengembalikan Mountain View (AS) atau GPS gagal:
+      // deteksi lokasi asli perangkat dari jaringan (IP geolokasi).
+      final ipPos = await _getIpLocation();
+      if (ipPos != null) {
+        return LocationResult(
+          LocationStatus.ok,
+          position: ipPos,
+          isApproximate: true,
+        );
+      }
+      return const LocationResult(LocationStatus.error);
     } catch (_) {
+      final ipPos = await _getIpLocation();
+      if (ipPos != null) {
+        return LocationResult(
+          LocationStatus.ok,
+          position: ipPos,
+          isApproximate: true,
+        );
+      }
       return const LocationResult(LocationStatus.error);
     }
+  }
+
+  static Future<LatLng?> _getIpLocation() async {
+    final headers = _requestHeaders();
+    for (final url in const ['https://ipwho.is/', 'https://ipapi.co/json/']) {
+      try {
+        final res = await http
+            .get(Uri.parse(url), headers: headers)
+            .timeout(const Duration(seconds: 5));
+        if (res.statusCode != 200) continue;
+        final data = jsonDecode(res.body);
+        if (data is! Map<String, dynamic>) continue;
+        if (data['success'] == false) continue;
+        final lat = data['latitude'];
+        final lng = data['longitude'];
+        if (lat is num && lng is num) {
+          final latD = lat.toDouble();
+          final lngD = lng.toDouble();
+          if (!isDefaultEmulatorLocation(latD, lngD)) {
+            return LatLng(latD, lngD);
+          }
+        }
+      } catch (_) {
+        // Coba penyedia IP geolokasi berikutnya.
+      }
+    }
+    return null;
   }
 
   static Future<bool> openLocationSettings() => Geolocator.openLocationSettings();

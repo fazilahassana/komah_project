@@ -30,6 +30,26 @@ class Order {
   final double distanceKm;
   final int totalCost;
 
+  factory Order.fromJson(Map<String, dynamic> json) {
+    final driverMap = json['driver'];
+    return Order(
+      id: (json['id'] as String?) ?? '',
+      type: (json['type'] as String?) ?? 'Antar orang',
+      date: DateTime.tryParse(json['date']?.toString() ?? '') ?? DateTime.now(),
+      pickup: (json['pickup'] as String?) ?? '',
+      destination: (json['destination'] as String?) ?? '',
+      status: json['status'] == 'completed'
+          ? OrderStatus.completed
+          : OrderStatus.inProgress,
+      driver: driverMap is Map<String, dynamic>
+          ? Driver.fromJson(driverMap)
+          : null,
+      durationMinutes: (json['durationMinutes'] as num?)?.toInt() ?? 0,
+      distanceKm: (json['distanceKm'] as num?)?.toDouble() ?? 0.0,
+      totalCost: (json['totalCost'] as num?)?.toInt() ?? 0,
+    );
+  }
+
   static const _months = [
     'Januari',
     'Februari',

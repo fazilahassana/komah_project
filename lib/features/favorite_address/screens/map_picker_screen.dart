@@ -38,6 +38,8 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
   String? _address;
   LatLng? _addressPoint;
   bool _loading = false;
+  bool _locating = false;
+  bool _usedGps = false;
   bool _stale = true;
   bool _fallback = false;
   bool _searching = false;
@@ -98,6 +100,9 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
 
   void _onPositionChanged(MapCamera camera, bool hasGesture) {
     _center = camera.center;
+    if (hasGesture) {
+      _usedGps = false;
+    }
     _requestId++;
     if (!_stale) {
       _stale = true;
@@ -139,13 +144,19 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
   }
 
   Future<void> _locateUser() async {
+    if (_locating) return;
+    setState(() => _locating = true);
     final res = await LocationHelper.getCurrentPosition();
     if (!mounted) return;
+    setState(() => _locating = false);
     switch (res.status) {
       case LocationStatus.ok:
         final pos = res.position!;
-        setState(() => _userPos = pos);
-        _moveTo(pos, zoom: 17);
+        setState(() {
+          _userPos = pos;
+          _usedGps = true;
+        });
+        _moveTo(pos, zoom: res.isApproximate ? 16 : 17);
       case LocationStatus.serviceDisabled:
         _showSnack(
           'GPS belum aktif. Aktifkan lokasi untuk memakai posisi kamu.',
@@ -161,7 +172,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
           onAction: kIsWeb ? null : LocationHelper.openAppSettings,
         );
       case LocationStatus.error:
-        _showSnack('Gagal mengambil lokasi. Coba lagi.', isError: true);
+        _showSnack('Gagal mengambil lokasi terkini. Pastikan internet atau GPS aktif.', isError: true);
     }
   }
 
@@ -174,6 +185,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
     if (!mounted) return;
     setState(() => _searching = false);
     if (res.position != null) {
+      _usedGps = false;
       _moveTo(res.position!, zoom: 17);
     } else if (res.networkError) {
       _showSnack(
@@ -193,6 +205,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
       'address': address,
       'latitude': point.latitude,
       'longitude': point.longitude,
+      'source': _usedGps ? 'gps' : 'map_pin',
     });
   }
 
@@ -216,7 +229,10 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                     maxZoom: 19,
                     onMapReady: _onMapReady,
                     onPositionChanged: _onPositionChanged,
-                    onTap: (_, point) => _moveTo(point),
+                    onTap: (_, point) {
+                      _usedGps = false;
+                      _moveTo(point);
+                    },
                   ),
                   children: [
                     TileLayer(
@@ -340,9 +356,21 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                     heroTag: 'komah_lokasi_saya',
                     backgroundColor: AppColors.white,
                     foregroundColor: AppColors.textTitle,
-                    onPressed: _locateUser,
-                    icon: const Icon(Icons.my_location_rounded),
-                    label: Text('Lokasi Saya', style: AppTextStyles.fieldLabel),
+                    onPressed: _locating ? null : _locateUser,
+                    icon: _locating
+                        ? const SizedBox(
+                            width: AppSizes.iconSm,
+                            height: AppSizes.iconSm,
+                            child: CircularProgressIndicator(
+                              strokeWidth: AppSpacing.borderBadge,
+                              color: AppColors.coral,
+                            ),
+                          )
+                        : const Icon(Icons.my_location_rounded),
+                    label: Text(
+                      _locating ? 'Mencari...' : 'Lokasi Saya',
+                      style: AppTextStyles.fieldLabel,
+                    ),
                   ),
                 ),
               ],

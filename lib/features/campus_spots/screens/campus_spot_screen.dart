@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
+import 'package:komah_project/core/theme/app_text_styles.dart';
 import 'package:komah_project/core/widgets/gradient_button.dart';
 import 'package:komah_project/core/widgets/info_box.dart';
 import 'package:komah_project/core/widgets/komah_header.dart';
@@ -8,11 +9,15 @@ import 'package:komah_project/features/campus_spots/models/campus_spot.dart';
 import 'package:komah_project/features/campus_spots/models/spot_role.dart';
 import 'package:komah_project/features/campus_spots/providers/campus_spot_provider.dart';
 import 'package:komah_project/features/campus_spots/widgets/category_chip_row.dart';
+import 'package:komah_project/features/campus_spots/widgets/map_gps_actions.dart';
 import 'package:komah_project/features/campus_spots/widgets/role_picker_sheet.dart';
+import 'package:komah_project/features/campus_spots/widgets/selected_route_banner.dart';
 import 'package:komah_project/features/campus_spots/widgets/spot_list_item.dart';
 import 'package:komah_project/features/campus_spots/widgets/spot_not_found.dart';
 import 'package:komah_project/features/campus_spots/widgets/spot_search_field.dart';
 import 'package:komah_project/features/campus_spots/widgets/spot_section_header.dart';
+import 'package:komah_project/features/favorite_address/screens/map_picker_screen.dart';
+import 'package:komah_project/utils/location_helper.dart';
 import 'package:provider/provider.dart';
 
 /// Layar 09b (semua state: default, hasil cari, tidak ditemukan, terpilih) & 09c.
@@ -30,12 +35,18 @@ class _CampusSpotScreenState extends State<CampusSpotScreen> {
       'Titik populer memudahkan driver menemukanmu di area kampus.';
 
   late final TextEditingController _searchController;
+  bool _locatingGps = false;
 
   @override
   void initState() {
     super.initState();
     final initialQuery = context.read<CampusSpotProvider>().query;
     _searchController = TextEditingController(text: initialQuery);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.read<CampusSpotProvider>().loadSpots();
+      }
+    });
   }
 
   @override
@@ -62,13 +73,20 @@ class _CampusSpotScreenState extends State<CampusSpotScreen> {
     provider.clearQuery();
   }
 
-  Future<void> _openRolePicker(BuildContext context) async {
-    FocusScope.of(context).unfocus();
-    final provider = context.read<CampusSpotProvider>();
-    final selected = provider.selectedSpot;
-    if (selected == null) return;
+  void _showSnack(BuildContext context, String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message, style: AppTextStyles.buttonPrimary),
+          backgroundColor: AppColors.textTitle,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
 
-    final role = await showModalBottomSheet<SpotRole>(
+  Future<SpotRole?> _askRole(BuildContext context, String locationName) {
+    return showModalBottomSheet<SpotRole>(
       context: context,
       backgroundColor: AppColors.white,
       barrierColor: AppColors.sheetScrim,
@@ -76,14 +94,90 @@ class _CampusSpotScreenState extends State<CampusSpotScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.sheetTop)),
       ),
       builder: (sheetCtx) => RolePickerSheet(
-        spotName: selected.name,
+        spotName: locationName,
         onPickupTap: () => Navigator.pop(sheetCtx, SpotRole.pickup),
         onDestinationTap: () => Navigator.pop(sheetCtx, SpotRole.destination),
       ),
     );
+  }
 
+  Future<void> _openRolePicker(BuildContext context) async {
+    FocusScope.of(context).unfocus();
+    final provider = context.read<CampusSpotProvider>();
+    final selected = provider.selectedSpot;
+    if (selected == null) return;
+
+    final role = await _askRole(context, selected.name);
     if (!context.mounted || role == null) return;
     final result = provider.confirmRole(role);
+    Navigator.pop(context, result);
+  }
+
+  Future<void> _pickViaGps(BuildContext context) async {
+    if (_locatingGps) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _locatingGps = true);
+
+    final res = await LocationHelper.getCurrentPosition();
+    if (!context.mounted) return;
+    if (res.status != LocationStatus.ok || res.position == null) {
+      setState(() => _locatingGps = false);
+      switch (res.status) {
+        case LocationStatus.serviceDisabled:
+          _showSnack(context, 'GPS belum aktif. Aktifkan lokasi terlebih dahulu.');
+        case LocationStatus.denied:
+        case LocationStatus.deniedForever:
+          _showSnack(context, 'Izin lokasi diperlukan untuk memakai GPS.');
+        case LocationStatus.error:
+        case LocationStatus.ok:
+          _showSnack(context, 'Gagal mendeteksi lokasi GPS saat ini.');
+      }
+      return;
+    }
+
+    final pos = res.position!;
+    final rev = await LocationHelper.reverse(pos);
+    if (!context.mounted) return;
+    setState(() => _locatingGps = false);
+
+    final role = await _askRole(context, rev.address);
+    if (!context.mounted || role == null) return;
+    final result = context.read<CampusSpotProvider>().confirmCustomLocation(
+          name: rev.address,
+          role: role,
+          source: 'gps',
+          latitude: pos.latitude,
+          longitude: pos.longitude,
+          subtitle: res.isApproximate
+              ? 'Lokasi jaringan saat ini'
+              : 'Lokasi GPS saat ini',
+        );
+    Navigator.pop(context, result);
+  }
+
+  Future<void> _pickViaMap(BuildContext context) async {
+    FocusScope.of(context).unfocus();
+    final picked = await Navigator.pushNamed(context, MapPickerScreen.routeName);
+    if (!context.mounted || picked is! Map) return;
+
+    final rawAddress = picked['address'];
+    if (rawAddress is! String || rawAddress.trim().isEmpty) return;
+
+    final address = rawAddress.trim();
+    final lat = (picked['latitude'] as num?)?.toDouble();
+    final lng = (picked['longitude'] as num?)?.toDouble();
+    final source = picked['source'] == 'gps' ? 'gps' : 'map_pin';
+
+    final role = await _askRole(context, address);
+    if (!context.mounted || role == null) return;
+    final result = context.read<CampusSpotProvider>().confirmCustomLocation(
+          name: address,
+          role: role,
+          source: source,
+          latitude: lat,
+          longitude: lng,
+          subtitle: source == 'gps' ? 'Lokasi GPS dari Peta' : 'Pin pada Peta',
+        );
     Navigator.pop(context, result);
   }
 
@@ -127,6 +221,19 @@ class _CampusSpotScreenState extends State<CampusSpotScreen> {
                     provider.setCategory(category);
                   },
                 ),
+                const SizedBox(height: AppSpacing.md),
+                MapGpsActions(
+                  isLocatingGps: _locatingGps,
+                  onUseGps: () => _pickViaGps(context),
+                  onPickOnMap: () => _pickViaMap(context),
+                ),
+                if (provider.pickupSpot != null || provider.destinationSpot != null) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  SelectedRouteBanner(
+                    pickupLabel: provider.pickupSpot?.name,
+                    destinationLabel: provider.destinationSpot?.name,
+                  ),
+                ],
               ],
             ),
           ),

@@ -12,10 +12,25 @@ import 'package:komah_project/features/order_tracking/widgets/notification_secti
 import 'package:provider/provider.dart';
 
 /// Layar 15 - Daftar Notifikasi dan State Kosong.
-class NotificationScreen extends StatelessWidget {
+class NotificationScreen extends StatefulWidget {
   const NotificationScreen({super.key});
 
   static const String routeName = '/notifications';
+
+  @override
+  State<NotificationScreen> createState() => _NotificationScreenState();
+}
+
+class _NotificationScreenState extends State<NotificationScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.read<NotificationProvider>().loadNotifications();
+      }
+    });
+  }
 
   IconData _iconForType(NotificationType type) {
     switch (type) {

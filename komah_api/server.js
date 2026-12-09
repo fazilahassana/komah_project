@@ -2,6 +2,18 @@ const express = require('express');
 const cors = require('cors');
 const mysql = require('mysql2/promise');
 const bcrypt = require('bcryptjs');
+const {
+  initFavoriteAddressesTable,
+  registerFavoriteAddressRoutes,
+} = require('./routes/favorite_addresses');
+const {
+  initOrderTrackingTables,
+  registerOrderTrackingRoutes,
+} = require('./routes/order_tracking');
+const {
+  initCampusSpotsTables,
+  registerCampusSpotRoutes,
+} = require('./routes/campus_spots');
 
 // ── Konfigurasi MySQL: sesuaikan jika berbeda ──
 const DB_CONFIG = {
@@ -335,6 +347,16 @@ async function start() {
     }
   }
   
+  // Inisialisasi tabel & seed data untuk Alamat Favorit, Order Tracking, dan Titik Populer.
+  await initFavoriteAddressesTable(pool);
+  await initOrderTrackingTables(pool);
+  await initCampusSpotsTables(pool);
+
+  // Daftarkan rute tambahan (Alamat Favorit, Order Tracking, Titik Populer Kampus).
+  registerFavoriteAddressRoutes(app, () => pool, wrap);
+  registerOrderTrackingRoutes(app, () => pool, wrap);
+  registerCampusSpotRoutes(app, () => pool, wrap);
+
   const PORT = 3000;
   app.listen(PORT, () =>
     console.log(`KOMah API (MySQL) berjalan di http://localhost:${PORT}`)

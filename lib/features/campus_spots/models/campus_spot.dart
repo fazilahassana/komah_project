@@ -26,6 +26,9 @@ class CampusSpot {
     required this.subtitle,
     required this.category,
     required this.distanceKm,
+    this.latitude,
+    this.longitude,
+    this.source = 'campus_spot',
   });
 
   final String id;
@@ -33,6 +36,36 @@ class CampusSpot {
   final String subtitle;
   final SpotCategory category;
   final double distanceKm;
+  final double? latitude;
+  final double? longitude;
+  final String source;
+
+  factory CampusSpot.fromJson(Map<String, dynamic> json) {
+    return CampusSpot(
+      id: (json['id'] as String?) ?? '',
+      name: (json['name'] as String?) ?? '',
+      subtitle: (json['subtitle'] as String?) ?? '',
+      category: _parseCategory((json['category'] as String?) ?? ''),
+      distanceKm: (json['distanceKm'] as num?)?.toDouble() ?? 0.0,
+      latitude: (json['latitude'] as num?)?.toDouble(),
+      longitude: (json['longitude'] as num?)?.toDouble(),
+      source: (json['source'] as String?) ?? 'campus_spot',
+    );
+  }
+
+  static SpotCategory _parseCategory(String raw) {
+    switch (raw.toLowerCase()) {
+      case 'perpustakaan':
+        return SpotCategory.perpustakaan;
+      case 'kantin':
+        return SpotCategory.kantin;
+      case 'gerbang':
+        return SpotCategory.gerbang;
+      case 'fakultas':
+      default:
+        return SpotCategory.fakultas;
+    }
+  }
 
   String get formattedDistance =>
       '${distanceKm.toStringAsFixed(1).replaceAll('.', ',')} km';
