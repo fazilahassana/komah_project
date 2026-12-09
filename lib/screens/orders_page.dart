@@ -41,6 +41,28 @@ class _OrdersPageState extends State<OrdersPage> {
   static const _tabs = ['Semua', 'Dalam Proses', 'Selesai', 'Dibatalkan'];
   int _tab = 0;
 
+    bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = OrderRepository().orders.isEmpty;
+      _error = null;
+    });
+    try {
+      await OrderRepository().loadOrders();
+    } catch (e) {
+      _error = e.toString();
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
   bool _inTab(Order o, int tab) {
     switch (tab) {
       case 1:
@@ -66,7 +88,7 @@ class _OrdersPageState extends State<OrdersPage> {
 
   Future<void> _open(Order o) async {
     await Navigator.pushNamed(context, AppRoutes.orderDetail, arguments: o);
-    if (mounted) setState(() {});
+    _load();
   }
 
   // [INPUT/EVENT] Ubah: kirim Order, terima Order hasil edit.
@@ -75,7 +97,7 @@ class _OrdersPageState extends State<OrdersPage> {
         arguments: o);
     if (!mounted) return;
     if (r != null) _snack('Pesanan berhasil diubah.');
-    setState(() {});
+    _load();
   }
 
   // [INPUT/EVENT] Batalkan: kirim Order, terima Order berstatus Dibatalkan.
@@ -84,7 +106,7 @@ class _OrdersPageState extends State<OrdersPage> {
         arguments: o);
     if (!mounted) return;
     if (r != null) _snack('Pesanan berhasil dibatalkan.');
-    setState(() {});
+    _load();
   }
 
   // Pesan Lagi: form baru terisi data pesanan lama.
@@ -223,7 +245,26 @@ class _OrdersPageState extends State<OrdersPage> {
                   ),
                   const SizedBox(height: AppSpacing.md),
                   // [FEEDBACK] Pesan kosong per tab.
-                  if (shown.isEmpty)
+                                    if (_loading)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 60),
+                      child: Center(
+                          child: CircularProgressIndicator(
+                              color: AppColors.primary)),
+                    )
+                  else if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 60),
+                      child: Center(
+                        child: Column(children: [
+                          Text(_error!, style: AppTextStyles.errorText),
+                          TextButton(
+                              onPressed: _load,
+                              child: const Text('Coba Lagi')),
+                        ]),
+                      ),
+                    )
+                  else if (shown.isEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 60),
                       child: Center(
