@@ -53,6 +53,18 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     _snack('Pesanan berhasil dibatalkan.');
   }
 
+  // [INPUT/EVENT] Pilih driver: kirim Order, terima Order terbaru.
+  Future<void> _pickDriver() async {
+    final r = await Navigator.pushNamed<Order>(
+        context, AppRoutes.driverSelection,
+        arguments: _order);
+    if (!mounted || r == null) return;
+    setState(() => _order = r);
+    if (r.progress == OrderProgress.cancelled) {
+      _snack('Pesanan berhasil dibatalkan.');
+    }
+  }
+
   // [INPUT/EVENT] Simulasi driver (FR-04): majukan status.
   Future<void> _advance() async {
     try {
@@ -250,6 +262,15 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                 AppSpacing.lg,
               ),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
+                if (o.progress == OrderProgress.waiting) ...[
+                  GradientButton(
+                    text: 'Pilih Driver',
+                    textStyle: AppTextStyles.buttonText,
+                    icon: Icons.person_search_rounded,
+                    onPressed: _pickDriver,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                ],
                 if (o.canEdit || o.canCancel)
                   Row(children: [
                     if (o.canEdit)

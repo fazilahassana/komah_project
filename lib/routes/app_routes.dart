@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:komah_project/features/campus_spots/models/campus_spot.dart';
 import 'package:komah_project/features/campus_spots/screens/campus_spot_screen.dart';
+import 'package:komah_project/features/driver_selection/screens/driver_selection_screen.dart';
 import 'package:komah_project/features/favorite_address/screens/address_form_screen.dart';
 import 'package:komah_project/features/favorite_address/screens/address_saved_screen.dart';
 import 'package:komah_project/features/favorite_address/screens/deleting_address_screen.dart';
@@ -49,6 +50,7 @@ class AppRoutes {
   static const String orders = '/orders';
   static const String orderDetail = '/order-detail';
   static const String orderCancel = '/order-cancel';
+  static const String driverSelection = DriverSelectionScreen.routeName;
 
   // ── Alamat Favorit, Order Tracking, & Titik Populer Kampus ──
   static const String favoriteAddresses = FavoriteAddressListScreen.routeName;
@@ -135,6 +137,10 @@ class AppRoutes {
       case orderCancel:
         return _page<Order>(
             OrderCancelPage(order: settings.arguments as Order), settings);
+
+      case driverSelection:
+        return _page<Order>(
+            DriverSelectionScreen(order: settings.arguments as Order), settings);
 
       // ── Fitur Alamat Favorit ──
       case favoriteAddresses:
