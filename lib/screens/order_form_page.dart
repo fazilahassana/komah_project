@@ -1,8 +1,6 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../data/service_catalog.dart';
 import '../models/order.dart';
@@ -14,6 +12,18 @@ import '../widgets/komah_header_page.dart';
 import '../widgets/komah_inputs.dart';
 import '../widgets/location_input.dart';
 import '../widgets/primary_button.dart';
+
+/// Hanya mengizinkan angka desimal: 1 digit depan, maksimal 2 digit
+/// desimal (contoh: 2, 2,5, 0.75). Input yang melanggar ditolak.
+class _WeightInputFormatter extends TextInputFormatter {
+  static final _pattern = RegExp(r'^\d?([.,]\d{0,2})?$');
+
+  @override
+  TextEditingValue formatEditUpdate(
+      TextEditingValue oldValue, TextEditingValue newValue) {
+    return _pattern.hasMatch(newValue.text) ? newValue : oldValue;
+  }
+}
 
 class OrderFormPage extends StatefulWidget {
   // service      : layanan terpilih (form baru).
@@ -64,6 +74,9 @@ class _OrderFormPageState extends State<OrderFormPage> {
   bool get _isItem => _service == 'Antar Barang';
   bool get _isPerson => !_isFood && !_isItem;
 
+  // Motor hanya untuk 1 penumpang, jadi jumlah tidak diinput pengguna.
+  static const int _passengers = 1;
+
   @override
   void initState() {
     super.initState();
@@ -94,22 +107,23 @@ class _OrderFormPageState extends State<OrderFormPage> {
     super.dispose();
   }
 
-     // ── [VALIDATION] ──
-  static const int _minChars = 3;
-  static const int _maxChars = 100;
+  // ── [VALIDATION] ──
+  static const int _minLocationChars = 3;
+  static const int _maxLocationChars = 100;
+  static const int _maxPhotoBytes = 5 * 1024 * 1024; // 5 MB
 
   // Rapikan: buang spasi di tepi dan spasi ganda.
   String _clean(String s) => s.trim().replaceAll(RegExp(r'\s+'), ' ');
 
-  // Aturan umum untuk kolom lokasi.
+  // Aturan umum kolom lokasi.
   String? _validateLocation(String? v, String label) {
     final text = _clean(v ?? '');
     if (text.isEmpty) return '$label wajib diisi.';
-    if (text.length < _minChars) {
-      return '$label minimal $_minChars karakter.';
+    if (text.length < _minLocationChars) {
+      return '$label minimal $_minLocationChars karakter.';
     }
-    if (text.length > _maxChars) {
-      return '$label maksimal $_maxChars karakter.';
+    if (text.length > _maxLocationChars) {
+      return '$label maksimal $_maxLocationChars karakter.';
     }
     if (!RegExp(r'[A-Za-z]').hasMatch(text)) {
       return '$label harus berisi nama lokasi yang valid.';
@@ -120,8 +134,8 @@ class _OrderFormPageState extends State<OrderFormPage> {
   String? _validatePickup(String? v) => _validateLocation(v, 'Lokasi jemput');
 
   String? _validateDestination(String? v) {
-    final error = _validateLocation(
-        v, _isFood ? 'Lokasi pengantaran' : 'Tujuan');
+    final error =
+        _validateLocation(v, _isFood ? 'Lokasi pengantaran' : 'Tujuan');
     if (error != null) return error;
     if (!_isFood &&
         _clean(v!).toLowerCase() ==
@@ -146,8 +160,18 @@ class _OrderFormPageState extends State<OrderFormPage> {
   String? _validateWeight(String? v) {
     if (v == null || v.trim().isEmpty) return 'Berat wajib diisi.';
     final w = _parseWeight(v);
-    if (w == null || w <= 0) return 'Berat tidak valid.';
+    if (w == null) return 'Masukkan berat dalam angka, ya.';
+    if (w < 0.1) return 'Berat minimal 0,1 kg.';
     if (w > ServiceCatalog.maxWeightKg) return 'Berat maksimal 5 kg, ya.';
+    return null;
+  }
+
+  // Catatan opsional; hanya dibatasi panjangnya.
+  String? _validateNote(String? v) {
+    final max = _isPerson ? 100 : 500;
+    if ((v ?? '').trim().length > max) {
+      return 'Catatan maksimal $max karakter.';
+    }
     return null;
   }
 
@@ -168,6 +192,11 @@ class _OrderFormPageState extends State<OrderFormPage> {
       if (file == null) return;
       final bytes = await file.readAsBytes();
       if (!mounted) return;
+      // [VALIDATION] Batasi ukuran foto.
+      if (bytes.lengthInBytes > _maxPhotoBytes) {
+        _snack('Ukuran foto maksimal 5 MB, ya.');
+        return;
+      }
       setState(() => _photo = bytes); // [STATE]
     } catch (_) {
       if (!mounted) return;
@@ -195,11 +224,10 @@ class _OrderFormPageState extends State<OrderFormPage> {
     final destination = _clean(_destinationController.text);
     final note = _noteController.text.trim();
     final price = ServiceCatalog.menuByName(_menu)?.price ?? 0;
-    const passengers = 1; // motor hanya untuk 1 penumpang
     final weight = _isItem ? _parseWeight(_weightController.text) : null;
 
     if (widget.editing) {
-      await _saveEdit(pickup, destination, note, price, passengers, weight);
+      await _saveEdit(pickup, destination, note, price, _passengers, weight);
       return;
     }
 
@@ -207,7 +235,7 @@ class _OrderFormPageState extends State<OrderFormPage> {
       service: _service,
       pickup: pickup,
       destination: destination,
-      passengers: passengers,
+      passengers: _passengers,
       note: note,
       canteen: _isFood ? _canteen : null,
       menu: _isFood ? _menu : null,
@@ -392,10 +420,11 @@ class _OrderFormPageState extends State<OrderFormPage> {
                   validator: _validateDestination,
                   enabled: !_saving,
                 ),
-                const SizedBox(height: 18),
 
                 // ── Antar Barang ──
+                // (Antar Orang tidak punya field tambahan: 1 penumpang.)
                 if (_isItem) ...[
+                  const SizedBox(height: 18),
                   const FieldLabel('Jenis/Kategori Barang', required: true),
                   KomahDropdown(
                     value: _category,
@@ -413,6 +442,7 @@ class _OrderFormPageState extends State<OrderFormPage> {
                     hint: 'Masukkan berat (maks. 5 kg)',
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [_WeightInputFormatter()],
                     validator: _validateWeight,
                     enabled: !_saving,
                   ),
@@ -428,6 +458,7 @@ class _OrderFormPageState extends State<OrderFormPage> {
                 hint: 'Tulis catatan kamu di sini...',
                 maxLines: 4,
                 maxLength: _isPerson ? 100 : 500,
+                validator: _validateNote,
                 enabled: !_saving,
               ),
             ],

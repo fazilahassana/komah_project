@@ -81,25 +81,25 @@ class _HomePageState extends State<HomePage> {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Lonceng (hiasan, notifikasi di luar Modul 1).
           IconButton(
             tooltip: 'Notifikasi',
-            onPressed: () => _soon('Notifikasi dikerjakan modul lain.'),
+            onPressed: () => _go(AppRoutes.notifications),
             icon: Stack(
               clipBehavior: Clip.none,
               children: [
                 const Icon(Icons.notifications_none_rounded,
                     color: AppColors.white),
-                Positioned(
-                  right: 0,
-                  top: 0,
-                  child: Container(
-                    width: 8,
-                    height: 8,
-                    decoration: const BoxDecoration(
-                        color: AppColors.orange, shape: BoxShape.circle),
+                if (hasUnread)
+                  Positioned(
+                    right: 0,
+                    top: 0,
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      decoration: const BoxDecoration(
+                          color: AppColors.orange, shape: BoxShape.circle),
+                    ),
                   ),
-                ),
               ],
             ),
           ),
