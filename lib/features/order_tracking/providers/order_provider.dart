@@ -1,5 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+
+import '../../../core/services/api_config.dart';
 import '../models/order.dart';
 
 /// Filter status pada layar Riwayat Pesanan (Layar 17).
@@ -10,22 +15,59 @@ class OrderProvider extends ChangeNotifier {
   OrderProvider({
     List<Order>? initialOrders,
     bool? showEmpty,
+    this.enableApi = true,
   }) : _orders = List<Order>.from(
           (showEmpty ?? OrderTrackingDummyData.showEmpty)
               ? const <Order>[]
               : (initialOrders ?? OrderTrackingDummyData.orders()),
         );
 
+  final bool enableApi;
+  static const Duration _timeout = Duration(seconds: 4);
+
   final List<Order> _orders;
   OrderFilter _activeFilter = OrderFilter.all;
   Order? _selectedOrder;
+  bool _isLoading = false;
   bool _copiedFeedbackPending = false;
   String? _lastCopiedOrderId;
 
   List<Order> get orders => List<Order>.unmodifiable(_orders);
   OrderFilter get activeFilter => _activeFilter;
+  bool get isLoading => _isLoading;
   bool get copiedFeedbackPending => _copiedFeedbackPending;
   String? get lastCopiedOrderId => _lastCopiedOrderId;
+
+  /// Mengambil daftar pesanan pelacakan dari MySQL (fallback ke data lokal bila offline).
+  Future<void> loadOrders() async {
+    if (!enableApi || OrderTrackingDummyData.showEmpty) return;
+    _isLoading = true;
+    notifyListeners();
+    try {
+      final uri = Uri.parse('${ApiConfig.baseUrl}/tracking-orders').replace(
+        queryParameters: {'userId': ApiConfig.currentUserId},
+      );
+      final res = await http.get(uri).timeout(_timeout);
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(res.body) as List<dynamic>;
+        final loaded = decoded
+            .map((e) => Order.fromJson(e as Map<String, dynamic>))
+            .toList();
+        _orders
+          ..clear()
+          ..addAll(loaded);
+        if (_selectedOrder != null) {
+          final idx = _orders.indexWhere((o) => o.id == _selectedOrder!.id);
+          _selectedOrder = idx != -1 ? _orders[idx] : null;
+        }
+      }
+    } catch (_) {
+      // Tetap gunakan data in-memory bila server offline.
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
 
   List<Order> get filteredOrders {
     switch (_activeFilter) {

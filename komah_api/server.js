@@ -2,6 +2,18 @@ const express = require('express');
 const cors = require('cors');
 const mysql = require('mysql2/promise');
 const bcrypt = require('bcryptjs');
+const {
+  initFavoriteAddressesTable,
+  registerFavoriteAddressRoutes,
+} = require('./routes/favorite_addresses');
+const {
+  initOrderTrackingTables,
+  registerOrderTrackingRoutes,
+} = require('./routes/order_tracking');
+const {
+  initCampusSpotsTables,
+  registerCampusSpotRoutes,
+} = require('./routes/campus_spots');
 
 // ── Konfigurasi MySQL: sesuaikan jika berbeda ──
 const DB_CONFIG = {
@@ -359,7 +371,7 @@ async function start() {
       );
     }
   }
-
+  
   const PORT = 3000;
   app.listen(PORT, () =>
     console.log(`KOMah API (MySQL) berjalan di http://localhost:${PORT}`)

@@ -13,4 +13,14 @@ class Driver {
   final String affiliation;
   final String vehicle;
   final String plate;
+
+  factory Driver.fromJson(Map<String, dynamic> json) {
+    return Driver(
+      name: (json['name'] as String?) ?? '',
+      rating: (json['rating'] as num?)?.toDouble() ?? 0.0,
+      affiliation: (json['affiliation'] as String?) ?? '',
+      vehicle: (json['vehicle'] as String?) ?? '',
+      plate: (json['plate'] as String?) ?? '',
+    );
+  }
 }

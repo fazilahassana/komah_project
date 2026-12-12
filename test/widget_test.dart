@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:komah_project/core/theme/app_theme.dart';
+import 'package:komah_project/features/campus_spots/models/campus_spot.dart';
+import 'package:komah_project/features/campus_spots/models/spot_role.dart';
 import 'package:komah_project/features/campus_spots/providers/campus_spot_provider.dart';
 import 'package:komah_project/features/favorite_address/models/favorite_address.dart';
 import 'package:komah_project/features/favorite_address/providers/favorite_address_provider.dart';
@@ -11,9 +13,12 @@ import 'package:komah_project/features/order_tracking/models/order.dart';
 import 'package:komah_project/features/order_tracking/providers/notification_provider.dart';
 import 'package:komah_project/features/order_tracking/providers/order_provider.dart';
 import 'package:komah_project/routes/app_routes.dart';
+import 'package:komah_project/screens/order_form_page.dart';
+import 'package:komah_project/utils/location_helper.dart';
 import 'package:provider/provider.dart';
 
 Widget _buildTestApp({
+  Widget? home,
   List<FavoriteAddress>? initialAddresses,
   List<AppNotification>? initialNotifications,
   List<Order>? initialOrders,
@@ -21,22 +26,30 @@ Widget _buildTestApp({
   return MultiProvider(
     providers: [
       ChangeNotifierProvider(
-        create: (_) => FavoriteAddressProvider(initialAddresses: initialAddresses),
+        create: (_) => FavoriteAddressProvider(
+          initialAddresses: initialAddresses,
+          enableApi: false,
+        ),
       ),
       ChangeNotifierProvider(
-        create: (_) => NotificationProvider(initialItems: initialNotifications),
+        create: (_) => NotificationProvider(
+          initialItems: initialNotifications,
+        ),
       ),
       ChangeNotifierProvider(
-        create: (_) => OrderProvider(initialOrders: initialOrders),
+        create: (_) => OrderProvider(
+          initialOrders: initialOrders,
+          enableApi: false,
+        ),
       ),
       ChangeNotifierProvider(
-        create: (_) => CampusSpotProvider(),
+        create: (_) => CampusSpotProvider(enableApi: false),
       ),
     ],
     child: MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      home: const FavoriteAddressListScreen(),
+      home: home ?? const FavoriteAddressListScreen(),
       onGenerateRoute: AppRoutes.onGenerateRoute,
       onUnknownRoute: AppRoutes.onUnknownRoute,
     ),
@@ -523,5 +536,190 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  test('LocationHelper.isDefaultEmulatorLocation detects Mountain View US stub', () {
+    expect(LocationHelper.isDefaultEmulatorLocation(37.4219983, -122.084), isTrue);
+    expect(LocationHelper.isDefaultEmulatorLocation(37.422, -122.0841), isTrue);
+    expect(LocationHelper.isDefaultEmulatorLocation(-0.9142, 100.4590), isFalse);
+  });
+
+  test('Feature model fromJson factories parse MySQL API payloads cleanly', () {
+    final addr = FavoriteAddress.fromJson({
+      'id': 'y-1',
+      'label': 'Kos',
+      'fullAddress': 'Kos FTI UNAND',
+      'detail': 'Dekat gerbang',
+      'latitude': -0.9135,
+      'longitude': 100.4615,
+      'isInUse': false,
+    });
+    expect(addr.id, 'y-1');
+    expect(addr.latitude, -0.9135);
+    expect(addr.isInUse, isFalse);
+
+    final order = Order.fromJson({
+      'id': '#KM-02418',
+      'type': 'Antar orang',
+      'date': '2025-05-24T09:00:00.000',
+      'pickup': 'Kos Yaya',
+      'destination': 'Perpustakaan Pusat UNAND',
+      'status': 'inProgress',
+      'driver': {
+        'name': 'Budi',
+        'rating': 4.8,
+        'affiliation': 'Mahasiswa UNAND',
+        'vehicle': 'Honda Beat',
+        'plate': 'BA 2418 XX',
+      },
+      'durationMinutes': 12,
+      'distanceKm': 2.4,
+      'totalCost': 8000,
+    });
+    expect(order.status, OrderStatus.inProgress);
+    expect(order.driver?.name, 'Budi');
+    expect(order.formattedTotalCost, 'Rp8.000');
+
+    final notif = AppNotification.fromJson({
+      'id': 'notif-1',
+      'title': 'Driver menuju lokasi jemput',
+      'body': 'Sedang menuju',
+      'timeLabel': 'Baru saja',
+      'type': 'driverHeadingToPickup',
+      'orderId': '#KM-02418',
+      'isRead': 0,
+    });
+    expect(notif.type, NotificationType.driverHeadingToPickup);
+    expect(notif.isRead, isFalse);
+
+    final spot = CampusSpot.fromJson({
+      'id': 'spot-perpus',
+      'name': 'Perpustakaan Pusat',
+      'subtitle': 'Gedung Perpustakaan – UNAND',
+      'category': 'perpustakaan',
+      'distanceKm': 0.9,
+      'latitude': -0.9142,
+      'longitude': 100.4590,
+      'source': 'gps',
+    });
+    expect(spot.category, SpotCategory.perpustakaan);
+    expect(spot.formattedDistance, '0,9 km');
+    expect(spot.latitude, -0.9142);
+    expect(spot.longitude, 100.4590);
+    expect(spot.source, 'gps');
+  });
+
+  test('FR-05 - CampusSpotProvider confirmCustomLocation sets GPS pickup and Map Pin destination', () {
+    final provider = CampusSpotProvider(enableApi: false);
+
+    final pickupRes = provider.confirmCustomLocation(
+      name: 'Jl. Limau Manis, Padang',
+      role: SpotRole.pickup,
+      source: 'gps',
+      latitude: -0.9145,
+      longitude: 100.4588,
+    );
+    expect(pickupRes.role, SpotRole.pickup);
+    expect(provider.pickupSpot?.name, 'Jl. Limau Manis, Padang');
+    expect(provider.pickupSpot?.source, 'gps');
+    expect(provider.pickupSpot?.latitude, -0.9145);
+
+    final destRes = provider.confirmCustomLocation(
+      name: 'Gedung Rektorat UNAND',
+      role: SpotRole.destination,
+      source: 'map_pin',
+      latitude: -0.9130,
+      longitude: 100.4605,
+    );
+    expect(destRes.role, SpotRole.destination);
+    expect(provider.destinationSpot?.name, 'Gedung Rektorat UNAND');
+    expect(provider.destinationSpot?.source, 'map_pin');
+    expect(provider.destinationSpot?.longitude, 100.4605);
+  });
+
+  testWidgets('FR-05 - CampusSpotScreen shows GPS & Pin di Maps and displays selected route banner',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(_buildTestApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Beranda'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Gunakan GPS'), findsOneWidget);
+    expect(find.text('Pin di Maps'), findsOneWidget);
+
+    await tester.tap(find.text('Pin di Maps'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Cari nama tempat'), findsOneWidget);
+    expect(find.text('Lokasi dipilih'), findsOneWidget);
+
+    // Kembali ke CampusSpotScreen dan pastikan banner muncul ketika lokasi dipilih.
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded).last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    await tester.tap(find.text('Fakultas Teknik'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pilih Lokasi Ini'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Jadikan Lokasi Jemput'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Beranda'));
+    await tester.pumpAndSettle();
+    expect(find.text('Jemput: '), findsOneWidget);
+    expect(find.text('Fakultas Teknik'), findsWidgets);
+  });
+
+  testWidgets('OrderFormPage fills Lokasi Jemput and Tujuan from CampusSpotScreen',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      _buildTestApp(home: const OrderFormPage(service: 'Antar Orang')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Pilih dari Titik Populer, GPS, atau Peta'),
+      findsOneWidget,
+    );
+    expect(find.text('Lengkapi data pesanan.'), findsOneWidget);
+
+    await tester.tap(find.text('Pilih dari Titik Populer, GPS, atau Peta'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Fakultas Teknologi Informasi'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pilih Lokasi Ini'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Jadikan Lokasi Jemput'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Fakultas Teknologi Informasi'), findsWidgets);
+    expect(
+      find.text('Lokasi jemput diisi: Fakultas Teknologi Informasi'),
+      findsOneWidget,
+    );
+
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pilih dari Titik Populer, GPS, atau Peta'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Cari fakultas, kantin, gerbang...'),
+      'Perpustakaan',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Perpustakaan Pusat'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pilih Lokasi Ini'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Jadikan Tujuan'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Perpustakaan Pusat'), findsWidgets);
+    expect(find.text('Data sudah lengkap, siap dilanjutkan.'), findsOneWidget);
   });
 }
