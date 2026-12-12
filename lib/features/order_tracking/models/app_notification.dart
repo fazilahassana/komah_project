@@ -1,10 +1,11 @@
-/// Jenis notifikasi pesanan KOMAH.
+/// Jenis notifikasi aplikasi KOMAH.
 enum NotificationType {
   driverHeadingToPickup,
   tripStarted,
   driverArrived,
   orderCompleted,
   orderCreated,
+  fareEstimateChanged,
 }
 
 /// Model item notifikasi aplikasi KOMAH.
@@ -16,6 +17,7 @@ class AppNotification {
     required this.timeLabel,
     required this.type,
     required this.orderId,
+    this.sourceModule = 'modul_1',
     this.isRead = false,
   });
 
@@ -25,16 +27,26 @@ class AppNotification {
   final String timeLabel;
   final NotificationType type;
   final String orderId;
+  final String sourceModule;
   final bool isRead;
 
   factory AppNotification.fromJson(Map<String, dynamic> json) {
+    final parsedType = parseType((json['type'] as String?) ?? '');
+    final rawModule =
+        (json['sourceModule'] as String?) ?? (json['modul_asal'] as String?);
+    final resolvedModule = (rawModule != null && rawModule.trim().isNotEmpty)
+        ? rawModule.trim()
+        : (parsedType == NotificationType.fareEstimateChanged
+            ? 'modul_2'
+            : 'modul_1');
     return AppNotification(
       id: (json['id'] as String?) ?? '',
       title: (json['title'] as String?) ?? '',
       body: (json['body'] as String?) ?? '',
       timeLabel: (json['timeLabel'] as String?) ?? '',
-      type: parseType((json['type'] as String?) ?? ''),
+      type: parsedType,
       orderId: (json['orderId'] as String?) ?? '',
+      sourceModule: resolvedModule,
       isRead: json['isRead'] == true || json['isRead'] == 1,
     );
   }
@@ -51,6 +63,12 @@ class AppNotification {
         return NotificationType.orderCompleted;
       case 'orderCreated':
         return NotificationType.orderCreated;
+      case 'fareEstimateChanged':
+      case 'fare_estimate_changed':
+      case 'estimasi_tarif_berubah':
+      case 'fare_changed':
+      case 'tarif_berubah':
+        return NotificationType.fareEstimateChanged;
       case 'driverHeadingToPickup':
       case 'driverOnTheWay':
       default:
@@ -66,6 +84,7 @@ class AppNotification {
       timeLabel: timeLabel,
       type: type,
       orderId: orderId,
+      sourceModule: sourceModule,
       isRead: isRead ?? this.isRead,
     );
   }

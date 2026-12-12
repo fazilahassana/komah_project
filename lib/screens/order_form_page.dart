@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:komah_project/features/campus_spots/models/campus_spot.dart';
+import 'package:komah_project/features/campus_spots/models/fare_estimate.dart';
 import 'package:komah_project/features/campus_spots/models/spot_role.dart';
 import 'package:komah_project/features/campus_spots/providers/campus_spot_provider.dart';
+import 'package:komah_project/features/order_tracking/providers/notification_provider.dart';
+import 'package:komah_project/main.dart';
 import 'package:provider/provider.dart';
 
 import '../data/service_catalog.dart';
@@ -81,6 +84,8 @@ class _OrderFormPageState extends State<OrderFormPage> {
   // Motor hanya untuk 1 penumpang, jadi jumlah tidak diinput pengguna.
   static const int _passengers = 1;
 
+  int? _lastEstimatedFare;
+
   @override
   void initState() {
     super.initState();
@@ -102,6 +107,7 @@ class _OrderFormPageState extends State<OrderFormPage> {
     } else {
       try {
         final spotProvider = context.read<CampusSpotProvider>();
+        spotProvider.setActiveService(_service);
         if (!_isFood && spotProvider.pickupSpot != null) {
           _pickupController.text = spotProvider.pickupSpot!.name;
         }
@@ -112,10 +118,15 @@ class _OrderFormPageState extends State<OrderFormPage> {
         // Aman jika OrderFormPage dirender terpisah tanpa MultiProvider.
       }
     }
+    _lastEstimatedFare = _computeRouteEstimate()?.estimatedFare;
+    _pickupController.addListener(_onRouteFieldChanged);
+    _destinationController.addListener(_onRouteFieldChanged);
   }
 
   @override
   void dispose() {
+    _pickupController.removeListener(_onRouteFieldChanged);
+    _destinationController.removeListener(_onRouteFieldChanged);
     _pickupController.dispose();
     _destinationController.dispose();
     _weightController.dispose();
@@ -200,10 +211,111 @@ class _OrderFormPageState extends State<OrderFormPage> {
       ));
   }
 
+  FareEstimate? _computeRouteEstimate() {
+    final pickupName = _isFood ? (_canteen ?? '') : _pickupController.text;
+    final destName = _destinationController.text;
+    CampusSpot? pickupSpot;
+    CampusSpot? destSpot;
+    try {
+      final spotProvider = context.read<CampusSpotProvider>();
+      pickupSpot = _isFood ? null : spotProvider.pickupSpot;
+      destSpot = spotProvider.destinationSpot;
+    } catch (_) {}
+    return FareEstimator.estimateFromRoute(
+      pickupName: pickupName,
+      destinationName: destName,
+      pickupSpot: pickupSpot,
+      destinationSpot: destSpot,
+      service: _service,
+    );
+  }
+
+  void _onRouteFieldChanged() {
+    final estimate = _computeRouteEstimate();
+    if (estimate != null) {
+      final prev = _lastEstimatedFare;
+      _lastEstimatedFare = estimate.estimatedFare;
+      if (prev != null && prev != estimate.estimatedFare) {
+        _emitFareEstimateNotification(prev, estimate);
+      }
+    }
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  void _emitFareEstimateNotification(int oldFare, FareEstimate current) {
+    try {
+      final created = context.read<NotificationProvider>().addFareEstimateChanged(
+            pickup: current.pickupName,
+            destination: current.destinationName,
+            oldFare: oldFare,
+            newFare: current.estimatedFare,
+            distanceKm: current.distanceKm,
+            service: current.service,
+          );
+      notificationService.showLocalNotificationBanner(
+        title: created.title,
+        body: created.body,
+        type: 'fareEstimateChanged',
+        openNotificationsOnTap: true,
+      );
+    } catch (_) {
+      // Aman jika dirender terpisah tanpa NotificationProvider.
+    }
+  }
+
+  Widget _fareEstimateCard() {
+    final estimate = _computeRouteEstimate();
+    if (estimate == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: AppColors.softPurple,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.route_outlined, size: 20, color: AppColors.purple),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Estimasi Jarak & Tarif',
+                    style: AppTextStyles.detailLabel.copyWith(fontSize: 11.5),
+                  ),
+                  Text(
+                    '${estimate.formattedDistance} • ${estimate.formattedDuration}',
+                    style: AppTextStyles.fieldLabel.copyWith(fontSize: 13),
+                  ),
+                ],
+              ),
+            ),
+            Text(
+              estimate.formattedFare,
+              style: AppTextStyles.cardTitle.copyWith(
+                color: AppColors.purple,
+                fontSize: 15,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _openCampusSpots() async {
     FocusScope.of(context).unfocus();
     try {
-      context.read<CampusSpotProvider>().resetBrowsingState();
+      context.read<CampusSpotProvider>()
+        ..setActiveService(_service)
+        ..resetBrowsingState();
     } catch (_) {}
 
     final result = await Navigator.pushNamed(context, AppRoutes.campusSpots);
@@ -446,7 +558,10 @@ class _OrderFormPageState extends State<OrderFormPage> {
                   items: [for (final c in ServiceCatalog.canteens) c.name],
                   validator: _validateCanteen,
                   enabled: !_saving,
-                  onChanged: (v) => setState(() => _canteen = v),
+                  onChanged: (v) {
+                    setState(() => _canteen = v);
+                    _onRouteFieldChanged();
+                  },
                 ),
                 const SizedBox(height: 18),
                 const FieldLabel('Lokasi Pengantaran', required: true),
@@ -460,6 +575,7 @@ class _OrderFormPageState extends State<OrderFormPage> {
                 ),
                 const SizedBox(height: 10),
                 _campusSpotShortcut(),
+                _fareEstimateCard(),
                 const SizedBox(height: 18),
                 const FieldLabel('Daftar Makanan', required: true),
                 KomahDropdown(
@@ -501,6 +617,7 @@ class _OrderFormPageState extends State<OrderFormPage> {
                 ),
                 const SizedBox(height: 10),
                 _campusSpotShortcut(),
+                _fareEstimateCard(),
 
                 // ── Antar Barang ──
                 // (Antar Orang tidak punya field tambahan: 1 penumpang.)

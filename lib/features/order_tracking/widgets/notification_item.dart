@@ -12,6 +12,7 @@ class NotificationItem extends StatelessWidget {
     required this.body,
     required this.timeLabel,
     required this.onTap,
+    this.badgeLabel,
   });
 
   final IconData icon;
@@ -19,6 +20,7 @@ class NotificationItem extends StatelessWidget {
   final String body;
   final String timeLabel;
   final VoidCallback onTap;
+  final String? badgeLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -52,7 +54,23 @@ class NotificationItem extends StatelessWidget {
                   const SizedBox(height: AppSpacing.xxs),
                   Text(body, style: AppTextStyles.cardSubtitle),
                   const SizedBox(height: AppSpacing.xs),
-                  Text(timeLabel, style: AppTextStyles.notificationTime),
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(timeLabel, style: AppTextStyles.notificationTime),
+                      if (badgeLabel != null && badgeLabel!.isNotEmpty)
+                        Container(
+                          padding: AppSpacing.bannerActionPadding,
+                          decoration: BoxDecoration(
+                            color: AppColors.peach,
+                            borderRadius: BorderRadius.circular(AppRadius.pill),
+                          ),
+                          child: Text(badgeLabel!, style: AppTextStyles.chipPeach),
+                        ),
+                    ],
+                  ),
                 ],
               ),
             ),

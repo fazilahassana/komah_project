@@ -129,6 +129,16 @@ class OrderTrackingDummyData {
 
   static List<AppNotification> notifications() => const [
         AppNotification(
+          id: 'notif-m2-fare',
+          title: 'Estimasi tarif berubah',
+          body:
+              'Rute Fakultas Teknologi Informasi → Perpustakaan Pusat (1,5 km): estimasi tarif berubah dari Rp8.000 menjadi Rp10.000.',
+          timeLabel: 'Baru saja',
+          type: NotificationType.fareEstimateChanged,
+          orderId: '',
+          sourceModule: 'modul_2',
+        ),
+        AppNotification(
           id: 'notif-1',
           title: 'Driver menuju lokasi jemput',
           body: 'Driver kamu sedang menuju titik jemput.',

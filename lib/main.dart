@@ -20,6 +20,7 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 final NotificationProvider _notificationProvider = NotificationProvider();
 final OrderProvider _orderProvider = OrderProvider();
+final CampusSpotProvider _campusSpotProvider = CampusSpotProvider();
 
 final NotificationService notificationService = NotificationService(
   navigatorKey,
@@ -33,16 +34,20 @@ final NotificationService notificationService = NotificationService(
     final typeRaw = (message.data['type'] as String?) ?? 'driverHeadingToPickup';
     final orderId =
         ((message.data['orderId'] ?? message.data['itemId']) as String?) ??
-            '#KM-02418';
+            (typeRaw == 'fareEstimateChanged' ? '' : '#KM-02418');
+    final sourceModule =
+        (message.data['modul_asal'] ?? message.data['sourceModule']) as String?;
     _notificationProvider.addIncomingNotification(
       id: message.messageId ?? 'fcm-${DateTime.now().millisecondsSinceEpoch}',
       title: title,
       body: body,
       typeRaw: typeRaw,
       orderId: orderId,
+      sourceModule: sourceModule,
     );
   },
   onOrderSelected: (orderId) => _orderProvider.selectOrder(orderId),
+  onCampusSpotPayload: (data) => _campusSpotProvider.applyNotificationPayload(data),
 );
 
 Future<void> main() async {
@@ -66,7 +71,7 @@ Future<void> main() async {
         ChangeNotifierProvider(create: (_) => FavoriteAddressProvider()),
         ChangeNotifierProvider.value(value: _notificationProvider),
         ChangeNotifierProvider.value(value: _orderProvider),
-        ChangeNotifierProvider(create: (_) => CampusSpotProvider()),
+        ChangeNotifierProvider.value(value: _campusSpotProvider),
         ChangeNotifierProvider(create: (_) => DriverProvider()),
         ChangeNotifierProvider(create: (_) => AddressRepository()..load()),
         ChangeNotifierProvider(create: (_) => AddressFormController()),

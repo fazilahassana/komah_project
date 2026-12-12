@@ -11,12 +11,14 @@ class FcmStatusCard extends StatelessWidget {
     required this.isAuthorized,
     this.installationId,
     this.onCopyId,
+    this.onTestFareNotification,
   });
 
   final String statusLabel;
   final bool isAuthorized;
   final String? installationId;
   final VoidCallback? onCopyId;
+  final VoidCallback? onTestFareNotification;
 
   @override
   Widget build(BuildContext context) {
@@ -104,6 +106,24 @@ class FcmStatusCard extends StatelessWidget {
               onPressed: onCopyId,
               icon: const Icon(Icons.copy_rounded, size: AppSizes.iconSm),
               label: Text('Salin Installation ID', style: AppTextStyles.fieldLabel),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.purpleDark,
+                side: const BorderSide(
+                  color: AppColors.border,
+                  width: AppSpacing.borderThin,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
+              ),
+            ),
+          ],
+          if (onTestFareNotification != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            OutlinedButton.icon(
+              onPressed: onTestFareNotification,
+              icon: const Icon(Icons.price_change_outlined, size: AppSizes.iconSm),
+              label: Text('Simulasi Tarif Berubah', style: AppTextStyles.fieldLabel),
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColors.purpleDark,
                 side: const BorderSide(

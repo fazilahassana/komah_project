@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../../../core/services/api_config.dart';
+import '../../campus_spots/models/fare_estimate.dart';
 import '../models/app_notification.dart';
 import '../models/order.dart';
 
@@ -65,15 +66,23 @@ class NotificationProvider extends ChangeNotifier {
     String typeRaw = 'driverHeadingToPickup',
     String orderId = '#KM-02418',
     String timeLabel = 'Baru saja',
+    String? sourceModule,
   }) {
     if (_items.any((item) => item.id == id)) return;
+    final parsedType = AppNotification.parseType(typeRaw);
+    final resolvedModule = (sourceModule != null && sourceModule.trim().isNotEmpty)
+        ? sourceModule.trim()
+        : (parsedType == NotificationType.fareEstimateChanged
+            ? 'modul_2'
+            : 'modul_1');
     final created = AppNotification(
       id: id,
       title: title,
       body: body,
       timeLabel: timeLabel,
-      type: AppNotification.parseType(typeRaw),
+      type: parsedType,
       orderId: orderId,
+      sourceModule: resolvedModule,
       isRead: false,
     );
     _items.insert(0, created);
@@ -81,6 +90,36 @@ class NotificationProvider extends ChangeNotifier {
     if (enableApi) {
       unawaited(_saveIncomingRemote(created, typeRaw));
     }
+  }
+
+  /// Notifikasi Modul 2 (Lokasi & Estimasi Tarif): pemberitahuan estimasi tarif berubah.
+  AppNotification addFareEstimateChanged({
+    required String pickup,
+    required String destination,
+    required int oldFare,
+    required int newFare,
+    required double distanceKm,
+    String service = 'Antar Orang',
+  }) {
+    final now = DateTime.now();
+    final distanceLabel = distanceKm.toStringAsFixed(1).replaceAll('.', ',');
+    final created = AppNotification(
+      id: 'fare-${now.microsecondsSinceEpoch}',
+      title: 'Estimasi tarif berubah',
+      body:
+          'Rute $pickup → $destination ($distanceLabel km): tarif $service berubah dari ${FareEstimator.formatRupiah(oldFare)} menjadi ${FareEstimator.formatRupiah(newFare)}.',
+      timeLabel: 'Baru saja',
+      type: NotificationType.fareEstimateChanged,
+      orderId: '',
+      sourceModule: 'modul_2',
+      isRead: false,
+    );
+    _items.insert(0, created);
+    notifyListeners();
+    if (enableApi) {
+      unawaited(_saveIncomingRemote(created, 'fareEstimateChanged'));
+    }
+    return created;
   }
 
   Future<void> _saveIncomingRemote(AppNotification item, String typeRaw) async {
@@ -93,6 +132,8 @@ class NotificationProvider extends ChangeNotifier {
             body: jsonEncode({
               'id': item.id,
               'userId': ApiConfig.currentUserId,
+              'sourceModule': item.sourceModule,
+              'modul_asal': item.sourceModule,
               'title': item.title,
               'body': item.body,
               'timeLabel': item.timeLabel,

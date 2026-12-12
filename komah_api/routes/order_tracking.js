@@ -34,8 +34,32 @@ function toNotificationJson(r) {
     timeLabel: r.time_label,
     type: r.type,
     orderId: r.order_id,
+    sourceModule: r.modul_asal || 'modul_1',
     isRead: Boolean(r.is_read),
   };
+}
+
+// Tambah kolom baru secara aman untuk tabel yang sudah ada (kompatibel MySQL 8 & MariaDB).
+async function ensureColumn(pool, tableName, colName, colDef) {
+  const [cols] = await pool.execute(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+    [tableName, colName]
+  );
+  if (cols.length === 0) {
+    await pool.query(`ALTER TABLE ${tableName} ADD COLUMN ${colName} ${colDef}`);
+  }
+}
+
+function isFareEstimateType(type) {
+  return [
+    'fareEstimateChanged',
+    'fare_estimate_changed',
+    'estimasi_tarif_berubah',
+    'fare_changed',
+    'tarif_berubah',
+  ].includes(type);
 }
 
 // Membuat tabel tracking_orders & notifications lalu isi seed awal jika kosong.
@@ -65,6 +89,7 @@ async function initOrderTrackingTables(pool) {
     CREATE TABLE IF NOT EXISTS notifications (
       id         VARCHAR(120) PRIMARY KEY,
       user_id    VARCHAR(100) NOT NULL DEFAULT 'all',
+      modul_asal VARCHAR(30)  NOT NULL DEFAULT 'modul_1',
       title      VARCHAR(120) NOT NULL,
       body       VARCHAR(255) NOT NULL,
       time_label VARCHAR(50)  NOT NULL,
@@ -75,6 +100,7 @@ async function initOrderTrackingTables(pool) {
     ) CHARACTER SET utf8mb4
   `);
   await pool.query('ALTER TABLE notifications MODIFY COLUMN id VARCHAR(120) NOT NULL');
+  await ensureColumn(pool, 'notifications', 'modul_asal', "VARCHAR(30) NOT NULL DEFAULT 'modul_1'");
 
   const [[{ orderCnt }]] = await pool.query('SELECT COUNT(*) AS orderCnt FROM tracking_orders');
   if (orderCnt === 0) {
@@ -99,16 +125,37 @@ async function initOrderTrackingTables(pool) {
   if (notifCnt === 0) {
     await pool.execute(
       `INSERT INTO notifications
-        (id, user_id, title, body, time_label, type, order_id, is_read, sort_order)
+        (id, user_id, modul_asal, title, body, time_label, type, order_id, is_read, sort_order)
        VALUES
-        ('notif-1', 'all', 'Driver menuju lokasi jemput',
+        ('notif-1', 'all', 'modul_1', 'Driver menuju lokasi jemput',
          'Driver kamu sedang menuju titik jemput.', 'Baru saja', 'driverHeadingToPickup', '#KM-02418', 0, 0),
-        ('notif-2', 'all', 'Perjalanan dimulai',
+        ('notif-2', 'all', 'modul_1', 'Perjalanan dimulai',
          'Duduk nyaman, perjalananmu dimulai.', '10 menit lalu', 'tripStarted', '#KM-02418', 0, 1),
-        ('notif-3', 'all', 'Driver sudah tiba',
+        ('notif-3', 'all', 'modul_1', 'Driver sudah tiba',
          'Driver menunggu di lokasi jemput.', '15 menit lalu', 'driverArrived', '#KM-02418', 0, 2),
-        ('notif-4', 'all', 'Pesanan selesai',
+        ('notif-4', 'all', 'modul_1', 'Pesanan selesai',
          'Terima kasih sudah bepergian bersama KOMah.', '1 jam lalu', 'orderCompleted', '#KM-02417', 0, 3)`
+    );
+  }
+
+  const [[{ m2Cnt }]] = await pool.query(
+    "SELECT COUNT(*) AS m2Cnt FROM notifications WHERE modul_asal = 'modul_2'"
+  );
+  if (m2Cnt === 0) {
+    await pool.execute(
+      `INSERT INTO notifications
+        (id, user_id, modul_asal, title, body, time_label, type, order_id, is_read, sort_order)
+       VALUES
+        ('notif-m2-fare', 'all', 'modul_2', 'Estimasi tarif berubah',
+         'Rute Fakultas Teknologi Informasi → Perpustakaan Pusat (1,5 km): estimasi tarif berubah dari Rp8.000 menjadi Rp10.000.',
+         'Baru saja', 'fareEstimateChanged', '', 0, -1)
+       ON DUPLICATE KEY UPDATE
+        modul_asal = VALUES(modul_asal),
+        title = VALUES(title),
+        body = VALUES(body),
+        time_label = VALUES(time_label),
+        type = VALUES(type),
+        order_id = VALUES(order_id)`
     );
   }
 }
@@ -183,7 +230,7 @@ function registerOrderTrackingRoutes(app, getPool, wrap) {
     res.json(rows.map(toNotificationJson));
   }));
 
-  // POST /notifications (menyimpan notifikasi masuk dari FCM ke daftar)
+  // POST /notifications (menyimpan notifikasi masuk dari FCM / Modul 2 ke daftar)
   app.post('/notifications', wrap(async (req, res) => {
     const pool = getPool();
     const rawId = str(req.body.id) || `fcm-${Date.now()}`;
@@ -193,7 +240,15 @@ function registerOrderTrackingRoutes(app, getPool, wrap) {
     const body = str(req.body.body) || '';
     const timeLabel = str(req.body.timeLabel) || 'Baru saja';
     const type = str(req.body.type) || 'driverHeadingToPickup';
-    const orderId = str(req.body.orderId) || '#KM-02418';
+    const rawOrderId = req.body.orderId === '' ? '' : str(req.body.orderId);
+    const orderId = req.body.orderId !== undefined
+      ? rawOrderId
+      : (isFareEstimateType(type) ? '' : '#KM-02418');
+    const sourceModule =
+      str(req.body.sourceModule) ||
+      str(req.body.modul_asal) ||
+      str(req.body.modulAsal) ||
+      (isFareEstimateType(type) ? 'modul_2' : 'modul_1');
 
     const [[{ minOrder }]] = await pool.execute(
       'SELECT COALESCE(MIN(sort_order), 0) AS minOrder FROM notifications'
@@ -202,15 +257,16 @@ function registerOrderTrackingRoutes(app, getPool, wrap) {
 
     await pool.execute(
       `INSERT INTO notifications
-        (id, user_id, title, body, time_label, type, order_id, is_read, sort_order)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
+        (id, user_id, modul_asal, title, body, time_label, type, order_id, is_read, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
        ON DUPLICATE KEY UPDATE
+        modul_asal = VALUES(modul_asal),
         title = VALUES(title),
         body = VALUES(body),
         time_label = VALUES(time_label),
         type = VALUES(type),
         order_id = VALUES(order_id)`,
-      [id, userId, title, body, timeLabel, type, orderId, sortOrder]
+      [id, userId, sourceModule, title, body, timeLabel, type, orderId, sortOrder]
     );
 
     const [rows] = await pool.execute('SELECT * FROM notifications WHERE id = ?', [id]);

@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../../../core/services/api_config.dart';
 import '../models/campus_spot.dart';
+import '../models/fare_estimate.dart';
 import '../models/spot_role.dart';
 
 /// Layer interaksi fitur Titik Populer Kampus (09b & 09c).
@@ -26,6 +27,8 @@ class CampusSpotProvider extends ChangeNotifier {
           subtitle: 'Gedung FTI – Kampus Limau Manis',
           category: SpotCategory.fakultas,
           distanceKm: 0.6,
+          latitude: -0.9144,
+          longitude: 100.4608,
         ),
         CampusSpot(
           id: 'spot-ft',
@@ -33,6 +36,8 @@ class CampusSpotProvider extends ChangeNotifier {
           subtitle: 'Gedung Teknik – Kampus Limau Manis',
           category: SpotCategory.fakultas,
           distanceKm: 0.8,
+          latitude: -0.9122,
+          longitude: 100.4622,
         ),
         CampusSpot(
           id: 'spot-fe',
@@ -40,6 +45,8 @@ class CampusSpotProvider extends ChangeNotifier {
           subtitle: 'Gedung Ekonomi – Kampus Limau Manis',
           category: SpotCategory.fakultas,
           distanceKm: 1.0,
+          latitude: -0.9158,
+          longitude: 100.4596,
         ),
         CampusSpot(
           id: 'spot-fh',
@@ -47,6 +54,8 @@ class CampusSpotProvider extends ChangeNotifier {
           subtitle: 'Gedung Hukum – Kampus Limau Manis',
           category: SpotCategory.fakultas,
           distanceKm: 1.1,
+          latitude: -0.9165,
+          longitude: 100.4578,
         ),
         // Perpustakaan
         CampusSpot(
@@ -55,6 +64,8 @@ class CampusSpotProvider extends ChangeNotifier {
           subtitle: 'Gedung Perpustakaan – UNAND',
           category: SpotCategory.perpustakaan,
           distanceKm: 0.9,
+          latitude: -0.9147,
+          longitude: 100.4586,
         ),
         // Kantin (dummy)
         CampusSpot(
@@ -63,6 +74,8 @@ class CampusSpotProvider extends ChangeNotifier {
           subtitle: 'Area Kantin – UNAND',
           category: SpotCategory.kantin,
           distanceKm: 0.7,
+          latitude: -0.9138,
+          longitude: 100.4594,
         ),
         // Kantin FTI (dummy)
         CampusSpot(
@@ -71,6 +84,8 @@ class CampusSpotProvider extends ChangeNotifier {
           subtitle: 'Dekat Gedung FTI – Kampus Limau Manis',
           category: SpotCategory.kantin,
           distanceKm: 0.6,
+          latitude: -0.9141,
+          longitude: 100.4611,
         ),
         // Gerbang (dummy)
         CampusSpot(
@@ -79,6 +94,8 @@ class CampusSpotProvider extends ChangeNotifier {
           subtitle: 'Jl. Limau Manis',
           category: SpotCategory.gerbang,
           distanceKm: 1.2,
+          latitude: -0.9154,
+          longitude: 100.4508,
         ),
         // Gerbang belakang (dummy)
         CampusSpot(
@@ -87,6 +104,8 @@ class CampusSpotProvider extends ChangeNotifier {
           subtitle: 'Kampus Limau Manis',
           category: SpotCategory.gerbang,
           distanceKm: 1.5,
+          latitude: -0.9102,
+          longitude: 100.4655,
         ),
       ];
 
@@ -97,6 +116,10 @@ class CampusSpotProvider extends ChangeNotifier {
   SpotRole? _chosenRole;
   CampusSpot? _pickupSpot;
   CampusSpot? _destinationSpot;
+  String _activeService = 'Antar Orang';
+  FareEstimate? _currentEstimate;
+  FareEstimateChange? _pendingEstimateChange;
+  String? _fareAlertMessage;
   bool _isLoading = false;
 
   List<CampusSpot> get allSpots => _allSpots;
@@ -106,9 +129,126 @@ class CampusSpotProvider extends ChangeNotifier {
   SpotRole? get chosenRole => _chosenRole;
   CampusSpot? get pickupSpot => _pickupSpot;
   CampusSpot? get destinationSpot => _destinationSpot;
+  String get activeService => _activeService;
+  FareEstimate? get currentEstimate => _currentEstimate;
+  String? get fareAlertMessage => _fareAlertMessage;
   bool get hasQuery => _query.isNotEmpty;
   bool get canConfirm => _selectedSpot != null;
   bool get isLoading => _isLoading;
+
+  void clearFareAlert() {
+    if (_fareAlertMessage == null) return;
+    _fareAlertMessage = null;
+    notifyListeners();
+  }
+
+  CampusSpot? _findMatchingSpot(String raw) {
+    final normalized = raw.trim().toLowerCase();
+    if (normalized.isEmpty) return null;
+    for (final spot in _allSpots) {
+      if (spot.id.toLowerCase() == normalized ||
+          spot.name.toLowerCase() == normalized) {
+        return spot;
+      }
+    }
+    return null;
+  }
+
+  /// Menerapkan payload Custom data dari notifikasi FCM Firebase Console ke state Modul 2.
+  void applyNotificationPayload(Map<String, dynamic> data) {
+    final rawSpotKey = (data['spotId'] ?? data['itemId'])?.toString().trim();
+    if (rawSpotKey != null && rawSpotKey.isNotEmpty) {
+      final matched = _findMatchingSpot(rawSpotKey);
+      if (matched != null) {
+        _selectedSpot = matched;
+      }
+    }
+
+    final rawService = data['service']?.toString().trim();
+    if (rawService != null && rawService.isNotEmpty) {
+      _activeService = rawService;
+    }
+
+    final rawPickup = data['pickup']?.toString().trim();
+    if (rawPickup != null && rawPickup.isNotEmpty) {
+      _pickupSpot = _findMatchingSpot(rawPickup) ??
+          CampusSpot(
+            id: 'notif-pickup-${DateTime.now().millisecondsSinceEpoch}',
+            name: rawPickup,
+            subtitle: 'Dari notifikasi Firebase',
+            category: SpotCategory.gerbang,
+            distanceKm: 0.8,
+          );
+    }
+
+    final rawDestination = data['destination']?.toString().trim();
+    if (rawDestination != null && rawDestination.isNotEmpty) {
+      _destinationSpot = _findMatchingSpot(rawDestination) ??
+          CampusSpot(
+            id: 'notif-dest-${DateTime.now().millisecondsSinceEpoch}',
+            name: rawDestination,
+            subtitle: 'Dari notifikasi Firebase',
+            category: SpotCategory.gerbang,
+            distanceKm: 1.0,
+          );
+    }
+
+    _recalculateEstimate(trackChange: false);
+
+    final oldFareNum = int.tryParse(data['oldFare']?.toString().trim() ?? '');
+    final newFareNum = int.tryParse(data['newFare']?.toString().trim() ?? '');
+    final rawBody = data['body']?.toString().trim();
+
+    if (oldFareNum != null && newFareNum != null) {
+      _fareAlertMessage =
+          'Estimasi tarif berubah dari ${FareEstimator.formatRupiah(oldFareNum)} menjadi ${FareEstimator.formatRupiah(newFareNum)}.';
+    } else if (newFareNum != null) {
+      _fareAlertMessage =
+          'Estimasi tarif diperbarui menjadi ${FareEstimator.formatRupiah(newFareNum)}.';
+    } else if (rawBody != null && rawBody.isNotEmpty) {
+      _fareAlertMessage = rawBody;
+    }
+
+    notifyListeners();
+  }
+
+  void setActiveService(String service) {
+    if (_activeService == service) return;
+    _activeService = service;
+    _recalculateEstimate(trackChange: false);
+    notifyListeners();
+  }
+
+  FareEstimateChange? consumeEstimateChange() {
+    final pending = _pendingEstimateChange;
+    _pendingEstimateChange = null;
+    return pending;
+  }
+
+  void _recalculateEstimate({required bool trackChange}) {
+    final prev = _currentEstimate;
+    if (_pickupSpot == null || _destinationSpot == null) {
+      _currentEstimate = null;
+      return;
+    }
+    if (_pickupSpot!.name.trim().toLowerCase() ==
+        _destinationSpot!.name.trim().toLowerCase()) {
+      _currentEstimate = null;
+      return;
+    }
+    final next = FareEstimator.calculate(
+      pickup: _pickupSpot!,
+      destination: _destinationSpot!,
+      service: _activeService,
+    );
+    _currentEstimate = next;
+    if (trackChange && prev != null && prev.estimatedFare != next.estimatedFare) {
+      _pendingEstimateChange = FareEstimateChange(
+        previousFare: prev.estimatedFare,
+        current: next,
+      );
+    }
+  }
 
   /// Mengambil daftar titik populer kampus dan pilihan terakhir dari MySQL.
   Future<void> loadSpots() async {
@@ -145,6 +285,7 @@ class CampusSpotProvider extends ChangeNotifier {
           _destinationSpot =
               CampusSpot.fromJson(map['destinationSpot'] as Map<String, dynamic>);
         }
+        _recalculateEstimate(trackChange: false);
       }
     } catch (_) {
       // Tetap gunakan data bawaan jika server tidak terjangkau.
@@ -234,6 +375,7 @@ class CampusSpotProvider extends ChangeNotifier {
     } else {
       _destinationSpot = spot;
     }
+    _recalculateEstimate(trackChange: true);
     notifyListeners();
     if (enableApi) {
       unawaited(_saveSelectionRemote(spot, role));
@@ -270,6 +412,7 @@ class CampusSpotProvider extends ChangeNotifier {
     } else {
       _destinationSpot = spot;
     }
+    _recalculateEstimate(trackChange: true);
     notifyListeners();
     if (enableApi) {
       unawaited(_saveSelectionRemote(spot, role));
@@ -307,6 +450,7 @@ class CampusSpotProvider extends ChangeNotifier {
     _activeCategory = null;
     _selectedSpot = null;
     _chosenRole = null;
+    _fareAlertMessage = null;
     notifyListeners();
   }
 }

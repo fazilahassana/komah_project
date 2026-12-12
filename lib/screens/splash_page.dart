@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../main.dart';
 import '../routes/app_routes.dart';
 
 /// Splash KOMah: tampil 3 detik lalu pindah ke Onboarding.
@@ -17,6 +18,14 @@ class _SplashPageState extends State<SplashPage> {
   @override
   void initState() {
     super.initState();
+    if (notificationService.hasPendingInitialMessage) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Navigator.pushReplacementNamed(context, AppRoutes.home);
+        notificationService.consumePendingInitialMessage();
+      });
+      return;
+    }
     // [NAVIGATION] Ganti splash dengan onboarding (tidak bisa di-back).
     _timer = Timer(const Duration(seconds: 3), () {
       if (!mounted) return;

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:komah_project/core/theme/app_theme.dart';
 import 'package:komah_project/features/campus_spots/models/campus_spot.dart';
+import 'package:komah_project/features/campus_spots/models/fare_estimate.dart';
 import 'package:komah_project/features/campus_spots/models/spot_role.dart';
 import 'package:komah_project/features/campus_spots/providers/campus_spot_provider.dart';
 import 'package:komah_project/features/driver_selection/models/driver_profile.dart';
@@ -875,5 +876,99 @@ void main() {
     expect(find.text('Nadia'), findsOneWidget);
     expect(find.text('Fakultas Teknologi Informasi'), findsOneWidget);
     expect(find.text('Perpustakaan Pusat UNAND'), findsOneWidget);
+  });
+
+  test('Modul 2 - FareEstimator, AppNotification fareEstimateChanged, and NotificationProvider', () {
+    const fti = CampusSpot(
+      id: 'spot-fti',
+      name: 'Fakultas Teknologi Informasi',
+      subtitle: 'Gedung FTI – Kampus Limau Manis',
+      category: SpotCategory.fakultas,
+      distanceKm: 0.6,
+      latitude: -0.9144,
+      longitude: 100.4608,
+    );
+    const gerbang = CampusSpot(
+      id: 'spot-gerbang-utama',
+      name: 'Gerbang Utama UNAND',
+      subtitle: 'Jl. Limau Manis',
+      category: SpotCategory.gerbang,
+      distanceKm: 1.2,
+      latitude: -0.9154,
+      longitude: 100.4508,
+    );
+
+    final estimate = FareEstimator.calculate(
+      pickup: fti,
+      destination: gerbang,
+      service: 'Antar Orang',
+    );
+    expect(estimate.distanceKm, greaterThan(0.4));
+    expect(estimate.estimatedFare, greaterThanOrEqualTo(6000));
+    expect(estimate.formattedFare.startsWith('Rp'), isTrue);
+
+    final parsed = AppNotification.fromJson({
+      'id': 'notif-m2-test',
+      'title': 'Estimasi tarif berubah',
+      'body': 'Tarif berubah dari Rp8.000 menjadi Rp10.000.',
+      'timeLabel': 'Baru saja',
+      'type': 'fare_estimate_changed',
+      'orderId': '',
+      'modul_asal': 'modul_2',
+    });
+    expect(parsed.type, NotificationType.fareEstimateChanged);
+    expect(parsed.sourceModule, 'modul_2');
+
+    final provider = NotificationProvider(
+      initialItems: const <AppNotification>[],
+      enableApi: false,
+    );
+    final added = provider.addFareEstimateChanged(
+      pickup: fti.name,
+      destination: gerbang.name,
+      oldFare: 8000,
+      newFare: 10000,
+      distanceKm: 1.4,
+    );
+    expect(added.type, NotificationType.fareEstimateChanged);
+    expect(added.sourceModule, 'modul_2');
+    expect(provider.items.first.title, 'Estimasi tarif berubah');
+  });
+
+  testWidgets('Modul 2 - NotificationScreen displays fare notification without module badge',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      _buildTestApp(
+        initialNotifications: OrderTrackingDummyData.notifications(),
+        home: const NotificationScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Estimasi tarif berubah'), findsOneWidget);
+    expect(find.text('Modul 2 • Estimasi Tarif'), findsNothing);
+    await tester.scrollUntilVisible(find.text('Simulasi Tarif Berubah'), 120);
+    expect(find.text('Simulasi Tarif Berubah'), findsOneWidget);
+  });
+
+  test('FCM Payload - CampusSpotProvider.applyNotificationPayload sets spot, route, and fare alert', () {
+    final provider = CampusSpotProvider(enableApi: false);
+    provider.applyNotificationPayload({
+      'type': 'fareEstimateChanged',
+      'spotId': 'spot-perpus',
+      'pickup': 'Fakultas Teknologi Informasi',
+      'destination': 'Perpustakaan Pusat',
+      'oldFare': '8000',
+      'newFare': '10000',
+    });
+
+    expect(provider.selectedSpot?.id, 'spot-perpus');
+    expect(provider.pickupSpot?.name, 'Fakultas Teknologi Informasi');
+    expect(provider.destinationSpot?.name, 'Perpustakaan Pusat');
+    expect(provider.currentEstimate, isNotNull);
+    expect(
+      provider.fareAlertMessage,
+      'Estimasi tarif berubah dari Rp8.000 menjadi Rp10.000.',
+    );
   });
 }

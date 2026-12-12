@@ -61,6 +61,8 @@ class _NotificationScreenState extends State<NotificationScreen> {
         return Icons.chat_bubble_outline_rounded;
       case NotificationType.orderCreated:
         return Icons.receipt_long_outlined;
+      case NotificationType.fareEstimateChanged:
+        return Icons.price_change_outlined;
     }
   }
 
@@ -103,6 +105,12 @@ class _NotificationScreenState extends State<NotificationScreen> {
     AppNotification item,
   ) async {
     context.read<NotificationProvider>().markAsRead(item.id);
+
+    // Notifikasi Modul 2 (Lokasi & Estimasi Tarif) -> buka Titik Populer & Rute.
+    if (item.type == NotificationType.fareEstimateChanged) {
+      Navigator.pushNamed(context, AppRoutes.campusSpots);
+      return;
+    }
 
     // Notifikasi Modul Pemesanan -> buka detail pesanan.
     if (item.type == NotificationType.orderCreated) {
@@ -152,6 +160,22 @@ class _NotificationScreenState extends State<NotificationScreen> {
                   authStatus == AuthorizationStatus.provisional,
               installationId: fid,
               onCopyId: fid == null ? null : () => _copyInstallationId(context, fid),
+              onTestFareNotification: () {
+                final created =
+                    context.read<NotificationProvider>().addFareEstimateChanged(
+                          pickup: 'Fakultas Teknologi Informasi',
+                          destination: 'Perpustakaan Pusat',
+                          oldFare: 8000,
+                          newFare: 10000,
+                          distanceKm: 1.5,
+                        );
+                notificationService.showLocalNotificationBanner(
+                  title: created.title,
+                  body: created.body,
+                  type: 'fareEstimateChanged',
+                  openNotificationsOnTap: false,
+                );
+              },
             );
           },
         );
