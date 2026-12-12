@@ -8,6 +8,8 @@ import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 import 'package:komah_project/core/widgets/komah_header.dart';
+import 'package:komah_project/features/campus_spots/models/fare_estimate.dart';
+import 'package:komah_project/features/campus_spots/providers/campus_spot_provider.dart';
 import 'package:komah_project/features/order_tracking/models/app_notification.dart';
 import 'package:komah_project/features/order_tracking/providers/notification_provider.dart';
 import 'package:komah_project/features/order_tracking/providers/order_provider.dart';
@@ -22,7 +24,6 @@ import 'package:komah_project/repositories/order_repository.dart';
 import 'package:komah_project/routes/app_routes.dart';
 import 'package:provider/provider.dart';
 
-/// Layar 15 - Daftar Notifikasi, State Kosong, dan Status Registrasi FCM.
 class NotificationScreen extends StatefulWidget {
   const NotificationScreen({
     super.key,
@@ -106,13 +107,19 @@ class _NotificationScreenState extends State<NotificationScreen> {
   ) async {
     context.read<NotificationProvider>().markAsRead(item.id);
 
-    // Notifikasi Modul 2 (Lokasi & Estimasi Tarif) -> buka Titik Populer & Rute.
     if (item.type == NotificationType.fareEstimateChanged) {
-      Navigator.pushNamed(context, AppRoutes.campusSpots);
+      final parsed = FareEstimateNotice.parseFromBody(item.body);
+      final spotProvider = context.read<CampusSpotProvider>();
+      if (parsed != null) {
+        spotProvider.setFareNotice(parsed);
+        Navigator.pushNamed(context, AppRoutes.fareEstimate, arguments: parsed);
+      } else {
+        spotProvider.applyNotificationPayload({'body': item.body});
+        Navigator.pushNamed(context, AppRoutes.fareEstimate);
+      }
       return;
     }
 
-    // Notifikasi Modul Pemesanan -> buka detail pesanan.
     if (item.type == NotificationType.orderCreated) {
       final repo = OrderRepository();
       var matches = repo.orders.where((o) => '${o.id}' == item.orderId);
@@ -170,10 +177,19 @@ class _NotificationScreenState extends State<NotificationScreen> {
                           distanceKm: 1.5,
                         );
                 notificationService.showLocalNotificationBanner(
+                  context: context,
                   title: created.title,
                   body: created.body,
                   type: 'fareEstimateChanged',
-                  openNotificationsOnTap: false,
+                  payload: const {
+                    'type': 'fareEstimateChanged',
+                    'pickup': 'Fakultas Teknologi Informasi',
+                    'destination': 'Perpustakaan Pusat',
+                    'service': 'Antar Orang',
+                    'distanceKm': '1.5',
+                    'oldFare': '8000',
+                    'newFare': '10000',
+                  },
                 );
               },
             );

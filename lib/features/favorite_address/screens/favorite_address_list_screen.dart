@@ -24,7 +24,6 @@ import 'package:komah_project/features/order_tracking/screens/notification_scree
 import 'package:komah_project/routes/app_routes.dart';
 import 'package:provider/provider.dart';
 
-/// Layar 25a (Daftar), 25e–25g (Menu/Dialog), 25i (Banner Hapus), dan 25j (Kosong).
 class FavoriteAddressListScreen extends StatefulWidget {
   const FavoriteAddressListScreen({super.key});
 

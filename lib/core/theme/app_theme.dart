@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'app_colors.dart';
 
-/// Konfigurasi ThemeData Material 3 untuk KOMAH.
 class AppTheme {
   AppTheme._();
 

@@ -14,7 +14,6 @@ import 'package:komah_project/features/order_tracking/widgets/status_chip.dart';
 import 'package:komah_project/features/order_tracking/widgets/tracking_bottom_sheet.dart';
 import 'package:provider/provider.dart';
 
-/// Layar 16 - Pelacakan Pesanan dengan peta ilustrasi dan DraggableScrollableSheet.
 class OrderTrackingScreen extends StatelessWidget {
   const OrderTrackingScreen({super.key});
 

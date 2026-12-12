@@ -3,7 +3,6 @@ import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 
-/// Banner hijau sukses penghapusan dengan tombol Urungkan (25i).
 class SuccessBanner extends StatelessWidget {
   const SuccessBanner({
     super.key,

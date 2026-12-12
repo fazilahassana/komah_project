@@ -10,18 +10,14 @@ import '../widgets/komah_header_page.dart';
 import '../widgets/order_summary.dart';
 import '../widgets/primary_button.dart';
 
-// Hanya menampilkan hasil -> StatelessWidget.
 class OrderSuccessPage extends StatelessWidget {
   const OrderSuccessPage({super.key, required this.order});
 
-  // [NAVIGATION/RESULT] Order lengkap dengan nomor pesanan dari Memproses.
   final Order order;
 
-  // [INPUT/EVENT] Salin nomor pesanan.
   Future<void> _copy(BuildContext context) async {
     await Clipboard.setData(ClipboardData(text: order.orderNumber ?? ''));
     if (!context.mounted) return;
-    // [FEEDBACK]
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
       ..showSnackBar(const SnackBar(
@@ -30,7 +26,6 @@ class OrderSuccessPage extends StatelessWidget {
       ));
   }
 
-  // [NAVIGATION] Bersihkan tumpukan alur pesanan, sisakan Beranda.
   void _home(BuildContext context) {
     Navigator.pushNamedAndRemoveUntil(context, AppRoutes.home, (r) => false);
   }
@@ -43,9 +38,16 @@ class OrderSuccessPage extends StatelessWidget {
     );
   }
 
+  void _pickDriver(BuildContext context) {
+    Navigator.pushNamed<Order>(
+      context,
+      AppRoutes.driverSelection,
+      arguments: order,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    // Back sistem diarahkan ke Beranda (bukan ke layar loading).
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
@@ -58,7 +60,6 @@ class OrderSuccessPage extends StatelessWidget {
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // ── [RESULT] Nomor pesanan hasil server ──
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(16),
@@ -118,24 +119,46 @@ class OrderSuccessPage extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             PrimaryButton(
-              text: 'Kembali ke Beranda',
-              onPressed: () => _home(context),
+              text: 'Pilih Driver',
+              icon: Icons.person_search_rounded,
+              onPressed: () => _pickDriver(context),
             ),
             const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: TextButton(
-                style: TextButton.styleFrom(
-                  backgroundColor: AppColors.infoBg,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(24)),
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 48,
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.purple,
+                        side: const BorderSide(color: AppColors.purple),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(24)),
+                      ),
+                      onPressed: () => _orders(context),
+                      child: const Text('Pesanan Saya'),
+                    ),
+                  ),
                 ),
-                onPressed: () => _orders(context),
-                child: Text('Lihat Pesanan Saya',
-                    style: AppTextStyles.fieldLabel
-                        .copyWith(color: AppColors.purple)),
-              ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: SizedBox(
+                    height: 48,
+                    child: TextButton(
+                      style: TextButton.styleFrom(
+                        backgroundColor: AppColors.infoBg,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(24)),
+                      ),
+                      onPressed: () => _home(context),
+                      child: Text('Beranda',
+                          style: AppTextStyles.fieldLabel
+                              .copyWith(color: AppColors.purple)),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),

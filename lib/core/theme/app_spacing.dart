@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-/// Konstanta jarak, ketebalan, dan padding aplikasi KOMAH.
 class AppSpacing {
   AppSpacing._();
 
@@ -40,7 +39,6 @@ class AppSpacing {
   static const double sheetMin = 0.35;
   static const double sheetMax = 0.90;
 
-  // Preset EdgeInsets agar layar dan widget tidak memakai angka mentah.
   static const EdgeInsets screenPadding = EdgeInsets.symmetric(
     horizontal: screenH,
     vertical: screenV,
@@ -82,7 +80,6 @@ class AppSpacing {
   static const EdgeInsets spotHeaderPadding = EdgeInsets.fromLTRB(xs, mlg, xs, sm);
 }
 
-/// Konstanta radius sudut komponen KOMAH.
 class AppRadius {
   AppRadius._();
 
@@ -98,7 +95,6 @@ class AppRadius {
   static const double pill = 999.0;
 }
 
-/// Konstanta ukuran elemen tetap & batas input.
 class AppSizes {
   AppSizes._();
 

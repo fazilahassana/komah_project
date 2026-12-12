@@ -4,7 +4,6 @@ import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 import 'package:komah_project/core/widgets/soft_button.dart';
 
-/// Bottom sheet menu aksi alamat (25e).
 class ActionBottomSheet extends StatelessWidget {
   const ActionBottomSheet({
     super.key,

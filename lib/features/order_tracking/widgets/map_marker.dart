@@ -2,10 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 
-/// Varian penanda lokasi pada peta pelacakan pesanan (Layar 16).
 enum MapMarkerVariant { origin, destination }
 
-/// Penanda asal (panah) dan tujuan (pin ungu) di atas peta ilustrasi.
 class MapMarker extends StatelessWidget {
   const MapMarker({
     super.key,

@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 
-/// Ilustrasi Pesanan Selesai (Layar 18): gedung kampus, matahari, motor, dan centang hijau.
-/// TODO: Dapat diganti Image.asset('assets/images/order_completed.png') bila aset final tersedia.
 class CompletedIllustration extends StatelessWidget {
   const CompletedIllustration({super.key});
 
@@ -58,7 +56,6 @@ class _CompletedScenePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Latar jalan lembut.
     final roadPaint = Paint()..color = AppColors.illustrationRoad;
     canvas.drawRRect(
       RRect.fromRectAndRadius(
@@ -68,7 +65,6 @@ class _CompletedScenePainter extends CustomPainter {
       roadPaint,
     );
 
-    // Gedung kampus ungu di latar belakang.
     final buildingLight = Paint()..color = AppColors.illustrationBuilding;
     final buildingDark = Paint()..color = AppColors.illustrationBuildingDark;
     canvas.drawRRect(
@@ -93,7 +89,6 @@ class _CompletedScenePainter extends CustomPainter {
       buildingLight,
     );
 
-    // Matahari oranye hangat.
     final sunPaint = Paint()..color = AppColors.amber;
     canvas.drawCircle(
       Offset(size.width * 0.78, size.height * 0.22),

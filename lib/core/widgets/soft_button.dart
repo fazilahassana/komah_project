@@ -3,7 +3,6 @@ import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 
-/// Tombol sekunder berlatar ungu muda untuk aksi Batal / Mengerti.
 class SoftButton extends StatelessWidget {
   const SoftButton({
     super.key,

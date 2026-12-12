@@ -5,7 +5,6 @@ const str = (v) => (typeof v === 'string' ? v.trim() : '');
 let cachedHostLoc = null;
 let cachedHostLocAt = 0;
 
-// Membaca koordinat Wi-Fi / GPS asli perangkat Windows (dipakai fallback emulator).
 function readWindowsLocation() {
   return new Promise((resolve) => {
     if (process.platform !== 'win32') return resolve(null);
@@ -53,7 +52,6 @@ function readWindowsLocation() {
   });
 }
 
-// Baris MySQL -> JSON camelCase untuk CampusSpot.
 function toCampusSpotJson(r, extra = {}) {
   return {
     id: r.id,
@@ -67,7 +65,6 @@ function toCampusSpotJson(r, extra = {}) {
   };
 }
 
-// Tambah kolom baru secara aman untuk tabel yang sudah ada (kompatibel MySQL 8 & MariaDB).
 async function ensureColumn(pool, tableName, colName, colDef) {
   const [cols] = await pool.execute(
     `SELECT COLUMN_NAME
@@ -80,7 +77,6 @@ async function ensureColumn(pool, tableName, colName, colDef) {
   }
 }
 
-// Membuat tabel campus_spots & campus_spot_selections lalu isi seed jika kosong.
 async function initCampusSpotsTables(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS campus_spots (
@@ -176,7 +172,6 @@ async function resolveSelectedSpot(pool, { spotId, name, subtitle, latitude, lon
   return null;
 }
 
-// Mengambil objek pickupSpot & destinationSpot milik pengguna.
 async function getUserSelection(pool, userId) {
   const [rows] = await pool.execute('SELECT * FROM campus_spot_selections WHERE user_id = ?', [
     userId,
@@ -208,9 +203,7 @@ async function getUserSelection(pool, userId) {
   return { pickupSpot, destinationSpot };
 }
 
-// Daftarkan endpoint Titik Populer Kampus, GPS & Pin Maps ke Express app.
 function registerCampusSpotRoutes(app, getPool, wrap) {
-  // GET /campus-spots?category=...&q=...
   app.get('/campus-spots', wrap(async (req, res) => {
     const pool = getPool();
     const category = str(req.query.category).toLowerCase();
@@ -236,14 +229,12 @@ function registerCampusSpotRoutes(app, getPool, wrap) {
     res.json(rows.map((r) => toCampusSpotJson(r)));
   }));
 
-  // GET /campus-spots/selection?userId=...
   app.get('/campus-spots/selection', wrap(async (req, res) => {
     const pool = getPool();
     const userId = str(req.query.userId) || 'guest';
     res.json(await getUserSelection(pool, userId));
   }));
 
-  // POST /campus-spots/selection (mendukung titik populer kampus, GPS, dan pin Maps)
   app.post('/campus-spots/selection', wrap(async (req, res) => {
     const pool = getPool();
     const userId = str(req.body.userId) || 'guest';
@@ -318,7 +309,6 @@ function registerCampusSpotRoutes(app, getPool, wrap) {
     res.json(await getUserSelection(pool, userId));
   }));
 
-  // GET /host-location : lokasi Wi-Fi / GPS laptop host agar emulator mengikuti lokasi asli pengguna
   app.get('/host-location', wrap(async (req, res) => {
     const loc = await readWindowsLocation();
     if (!loc) {

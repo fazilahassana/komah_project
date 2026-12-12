@@ -9,7 +9,6 @@ import '../../campus_spots/models/fare_estimate.dart';
 import '../models/app_notification.dart';
 import '../models/order.dart';
 
-/// Layer interaksi untuk daftar notifikasi pesanan (Layar 15).
 class NotificationProvider extends ChangeNotifier {
   NotificationProvider({
     List<AppNotification>? initialItems,
@@ -26,13 +25,14 @@ class NotificationProvider extends ChangeNotifier {
 
   final List<AppNotification> _items;
   bool _isLoading = false;
+  String? _lastFareSignature;
+  DateTime? _lastFareAt;
 
   List<AppNotification> get items => List<AppNotification>.unmodifiable(_items);
   bool get isEmpty => _items.isEmpty;
   bool get isLoading => _isLoading;
   bool get hasUnread => _items.any((item) => !item.isRead);
 
-  /// Mengambil notifikasi dari backend MySQL (fallback ke data lokal bila offline).
   Future<void> loadNotifications() async {
     if (!enableApi || OrderTrackingDummyData.showEmpty) return;
     _isLoading = true;
@@ -51,14 +51,12 @@ class NotificationProvider extends ChangeNotifier {
           );
       }
     } catch (_) {
-      // Tetap gunakan notifikasi lokal saat backend tidak aktif.
     } finally {
       _isLoading = false;
       notifyListeners();
     }
   }
 
-  /// Menambahkan notifikasi masuk dari FCM ke bagian atas daftar (Layar 15).
   void addIncomingNotification({
     required String id,
     required String title,
@@ -92,7 +90,6 @@ class NotificationProvider extends ChangeNotifier {
     }
   }
 
-  /// Notifikasi Modul 2 (Lokasi & Estimasi Tarif): pemberitahuan estimasi tarif berubah.
   AppNotification addFareEstimateChanged({
     required String pickup,
     required String destination,
@@ -102,6 +99,16 @@ class NotificationProvider extends ChangeNotifier {
     String service = 'Antar Orang',
   }) {
     final now = DateTime.now();
+    final signature = '$pickup|$destination|$oldFare|$newFare|$service';
+    if (_lastFareSignature == signature &&
+        _lastFareAt != null &&
+        now.difference(_lastFareAt!).inSeconds < 3 &&
+        _items.isNotEmpty) {
+      return _items.first;
+    }
+    _lastFareSignature = signature;
+    _lastFareAt = now;
+
     final distanceLabel = distanceKm.toStringAsFixed(1).replaceAll('.', ',');
     final created = AppNotification(
       id: 'fare-${now.microsecondsSinceEpoch}',
@@ -143,11 +150,9 @@ class NotificationProvider extends ChangeNotifier {
           )
           .timeout(_timeout);
     } catch (_) {
-      // Tetap tersimpan di daftar lokal saat server offline.
     }
   }
 
-  /// Menandai notifikasi sebagai sudah dibaca.
   void markAsRead(String id) {
     final index = _items.indexWhere((item) => item.id == id);
     if (index == -1 || _items[index].isRead) return;
@@ -165,17 +170,14 @@ class NotificationProvider extends ChangeNotifier {
       );
       await http.patch(uri).timeout(_timeout);
     } catch (_) {
-      // Abaikan jika backend tidak terjangkau.
     }
   }
 
-  /// Tambah notifikasi baru di urutan teratas.
   void add(AppNotification notification) {
     _items.insert(0, notification);
     notifyListeners();
   }
 
-  /// Notifikasi "pesanan dibuat" (dipanggil Modul Pemesanan).
   void addOrderCreated({
     required String orderId,
     required String orderNumber,

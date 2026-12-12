@@ -3,7 +3,6 @@ import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 
-/// Baris statistik perjalanan (Waktu, Jarak, Driver) pada layar Pesanan Selesai (Layar 18).
 class TripStatsRow extends StatelessWidget {
   const TripStatsRow({
     super.key,

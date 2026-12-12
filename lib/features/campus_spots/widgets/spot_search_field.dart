@@ -3,7 +3,6 @@ import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 
-/// Kolom pencarian titik populer kampus dengan ikon kaca pembesar dan tombol clear (09b).
 class SpotSearchField extends StatelessWidget {
   const SpotSearchField({
     super.key,

@@ -8,10 +8,8 @@ import '../../../core/services/api_config.dart';
 import '../models/driver.dart';
 import '../models/order.dart';
 
-/// Filter status pada layar Riwayat Pesanan (Layar 17).
 enum OrderFilter { all, inProgress, completed }
 
-/// Layer interaksi untuk pelacakan, riwayat, filter, dan salin ID pesanan (Layar 16–18).
 class OrderProvider extends ChangeNotifier {
   OrderProvider({
     List<Order>? initialOrders,
@@ -39,7 +37,6 @@ class OrderProvider extends ChangeNotifier {
   bool get copiedFeedbackPending => _copiedFeedbackPending;
   String? get lastCopiedOrderId => _lastCopiedOrderId;
 
-  /// Mengambil daftar pesanan pelacakan dari MySQL (fallback ke data lokal bila offline).
   Future<void> loadOrders() async {
     if (!enableApi || OrderTrackingDummyData.showEmpty) return;
     _isLoading = true;
@@ -63,7 +60,6 @@ class OrderProvider extends ChangeNotifier {
         }
       }
     } catch (_) {
-      // Tetap gunakan data in-memory bila server offline.
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -106,7 +102,6 @@ class OrderProvider extends ChangeNotifier {
     }
   }
 
-  /// Menyinkronkan pesanan aktif dari alur pemesanan & pilih driver ke layar pelacakan.
   void setTrackedOrder({
     required String id,
     required String type,
@@ -141,7 +136,6 @@ class OrderProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Menyalin ID pesanan ke clipboard lalu menyalakan flag umpan balik UI.
   Future<void> copyOrderId(String id) async {
     _lastCopiedOrderId = id;
     _copiedFeedbackPending = true;
@@ -149,7 +143,6 @@ class OrderProvider extends ChangeNotifier {
     try {
       await Clipboard.setData(ClipboardData(text: id));
     } catch (_) {
-      // Abaikan jika channel clipboard tidak tersedia di lingkungan uji.
     }
   }
 

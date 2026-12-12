@@ -4,7 +4,6 @@ import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 import 'map_marker.dart';
 
-/// Pelukis ilustrasi peta statis dengan jalan, blok hijau, dan garis rute siku (Layar 16).
 class RouteMapPainter extends CustomPainter {
   const RouteMapPainter({
     this.originFraction = const Offset(0.24, 0.25),
@@ -19,7 +18,6 @@ class RouteMapPainter extends CustomPainter {
     final bgPaint = Paint()..color = AppColors.mapBackground;
     canvas.drawRect(Offset.zero & size, bgPaint);
 
-    // Blok area kampus/taman hijau muda.
     final parkPaint = Paint()..color = AppColors.mapPark;
     canvas.drawRRect(
       RRect.fromRectAndRadius(
@@ -36,7 +34,6 @@ class RouteMapPainter extends CustomPainter {
       parkPaint,
     );
 
-    // Jalan utama horizontal & vertikal.
     final roadBorderPaint = Paint()
       ..color = AppColors.mapRoadBorder
       ..strokeWidth = 22
@@ -69,7 +66,6 @@ class RouteMapPainter extends CustomPainter {
       canvas.drawPath(path, roadPaint);
     }
 
-    // Garis rute ungu tua berbentuk siku (horizontal lalu vertikal).
     final start = Offset(
       size.width * originFraction.dx,
       size.height * originFraction.dy,
@@ -101,7 +97,6 @@ class RouteMapPainter extends CustomPainter {
       oldDelegate.destinationFraction != destinationFraction;
 }
 
-/// Kanvas peta lengkap beserta label wilayah dan marker asal/tujuan (Layar 16).
 class RouteMapCanvas extends StatelessWidget {
   const RouteMapCanvas({super.key});
 

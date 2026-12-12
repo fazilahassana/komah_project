@@ -3,7 +3,6 @@ import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 
-/// Kartu status izin notifikasi & Firebase Installation ID bergaya UI KOMAH (Layer A).
 class FcmStatusCard extends StatelessWidget {
   const FcmStatusCard({
     super.key,

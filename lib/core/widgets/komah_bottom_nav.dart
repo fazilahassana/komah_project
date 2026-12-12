@@ -3,7 +3,6 @@ import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 
-/// Garis indikator home ungu di bagian paling bawah layar.
 class KomahHomeIndicator extends StatelessWidget {
   const KomahHomeIndicator({super.key});
 
@@ -29,7 +28,6 @@ class KomahHomeIndicator extends StatelessWidget {
   }
 }
 
-/// Navigasi bawah 4 tab KOMAH (Beranda, Pesanan, Chat, Profil).
 class KomahBottomNav extends StatelessWidget {
   const KomahBottomNav({
     super.key,

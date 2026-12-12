@@ -4,7 +4,6 @@ import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 import 'route_points.dart';
 
-/// Kartu ringkasan pesanan yang dipakai ulang pada layar 16, 17, dan 18.
 class OrderSummaryCard extends StatelessWidget {
   const OrderSummaryCard({
     super.key,

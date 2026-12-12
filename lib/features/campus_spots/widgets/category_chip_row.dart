@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 import 'category_chip.dart';
 
-/// Baris chip kategori yang dapat di-scroll horizontal (09b).
 class CategoryChipRow extends StatelessWidget {
   const CategoryChipRow({
     super.key,

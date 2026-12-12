@@ -3,7 +3,6 @@ import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 
-/// Tombol outline pill berwarna ungu untuk aksi sekunder seperti "Hubungi / Chat".
 class OutlinedActionButton extends StatelessWidget {
   const OutlinedActionButton({
     super.key,

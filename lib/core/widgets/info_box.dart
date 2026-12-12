@@ -3,7 +3,6 @@ import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 
-/// Kotak informasi berlatar ungu muda dengan ikon (i).
 class InfoBox extends StatelessWidget {
   const InfoBox({
     super.key,

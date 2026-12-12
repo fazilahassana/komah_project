@@ -1,4 +1,3 @@
-/// Jenis notifikasi aplikasi KOMAH.
 enum NotificationType {
   driverHeadingToPickup,
   tripStarted,
@@ -8,7 +7,6 @@ enum NotificationType {
   fareEstimateChanged,
 }
 
-/// Model item notifikasi aplikasi KOMAH.
 class AppNotification {
   const AppNotification({
     required this.id,

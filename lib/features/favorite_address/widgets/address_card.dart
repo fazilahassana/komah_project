@@ -3,7 +3,6 @@ import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 
-/// Kartu alamat favorit dengan lingkaran pin peach dan ikon aksi titik tiga.
 class AddressCard extends StatelessWidget {
   const AddressCard({
     super.key,

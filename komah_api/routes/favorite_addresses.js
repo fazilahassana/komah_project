@@ -1,6 +1,5 @@
 const str = (v) => (typeof v === 'string' ? v.trim() : '');
 
-// Baris MySQL -> JSON camelCase untuk Flutter FavoriteAddress.
 function toFavoriteAddressJson(r) {
   return {
     id: String(r.id),
@@ -15,7 +14,6 @@ function toFavoriteAddressJson(r) {
   };
 }
 
-// Membuat tabel favorite_addresses dan mengisi data awal jika masih kosong.
 async function initFavoriteAddressesTable(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS favorite_addresses (
@@ -95,9 +93,7 @@ async function initFavoriteAddressesTable(pool) {
   }
 }
 
-// Daftarkan endpoint CRUD Alamat Favorit ke Express app.
 function registerFavoriteAddressRoutes(app, getPool, wrap) {
-  // GET /favorite-addresses?userId=...
   app.get('/favorite-addresses', wrap(async (req, res) => {
     const pool = getPool();
     const userId = str(req.query.userId) || 'guest';
@@ -108,7 +104,6 @@ function registerFavoriteAddressRoutes(app, getPool, wrap) {
     res.json(rows.map(toFavoriteAddressJson));
   }));
 
-  // POST /favorite-addresses
   app.post('/favorite-addresses', wrap(async (req, res) => {
     const pool = getPool();
     const fullAddress = str(req.body.fullAddress);
@@ -145,7 +140,6 @@ function registerFavoriteAddressRoutes(app, getPool, wrap) {
     res.status(201).json(toFavoriteAddressJson(rows[0]));
   }));
 
-  // PUT /favorite-addresses/:id
   app.put('/favorite-addresses/:id', wrap(async (req, res) => {
     const pool = getPool();
     const [existing] = await pool.execute('SELECT * FROM favorite_addresses WHERE id = ?', [
@@ -182,7 +176,6 @@ function registerFavoriteAddressRoutes(app, getPool, wrap) {
     res.json(toFavoriteAddressJson(rows[0]));
   }));
 
-  // DELETE /favorite-addresses/:id
   app.delete('/favorite-addresses/:id', wrap(async (req, res) => {
     const pool = getPool();
     const [existing] = await pool.execute('SELECT * FROM favorite_addresses WHERE id = ?', [
@@ -201,7 +194,6 @@ function registerFavoriteAddressRoutes(app, getPool, wrap) {
     res.json({ deleted: true, id: req.params.id });
   }));
 
-  // POST /favorite-addresses/restore (dipakai untuk aksi Urungkan setelah hapus)
   app.post('/favorite-addresses/restore', wrap(async (req, res) => {
     const pool = getPool();
     const fullAddress = str(req.body.fullAddress);

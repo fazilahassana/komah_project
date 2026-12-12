@@ -1,6 +1,5 @@
 import 'spot_role.dart';
 
-/// Kategori titik populer di lingkungan kampus.
 enum SpotCategory { fakultas, perpustakaan, kantin, gerbang }
 
 extension SpotCategoryX on SpotCategory {
@@ -18,7 +17,6 @@ extension SpotCategoryX on SpotCategory {
   }
 }
 
-/// Model titik populer kampus.
 class CampusSpot {
   const CampusSpot({
     required this.id,
@@ -71,7 +69,6 @@ class CampusSpot {
       '${distanceKm.toStringAsFixed(1).replaceAll('.', ',')} km';
 }
 
-/// Hasil pemilihan titik populer kampus yang dikembalikan ke layar pemanggil.
 class LocationSelectionResult {
   const LocationSelectionResult({
     required this.spot,

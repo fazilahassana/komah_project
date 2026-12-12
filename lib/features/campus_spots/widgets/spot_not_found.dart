@@ -3,7 +3,6 @@ import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 
-/// Tampilan saat pencarian atau filter tidak menemukan lokasi (09b-3).
 class SpotNotFound extends StatelessWidget {
   const SpotNotFound({
     super.key,

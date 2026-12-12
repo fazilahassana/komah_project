@@ -1,4 +1,3 @@
-/// Data pengemudi KOMAH.
 class Driver {
   const Driver({
     required this.name,

@@ -4,7 +4,6 @@ import 'package:komah_project/core/theme/app_text_styles.dart';
 import 'order_summary_card.dart';
 import 'status_chip.dart';
 
-/// Kartu riwayat pesanan dengan chip status, tombol Detail, dan Pesan Lagi (Layar 17).
 class OrderHistoryCard extends StatelessWidget {
   const OrderHistoryCard({
     super.key,

@@ -4,7 +4,6 @@ import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 import 'status_chip.dart';
 
-/// Kartu informasi pengemudi pada layar Pelacakan Pesanan (Layar 16).
 class DriverCard extends StatelessWidget {
   const DriverCard({
     super.key,

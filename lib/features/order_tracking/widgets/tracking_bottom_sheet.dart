@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 
-/// Bottom sheet dapat digeser pada layar Pelacakan Pesanan (Layar 16).
 class TrackingBottomSheet extends StatelessWidget {
   const TrackingBottomSheet({
     super.key,

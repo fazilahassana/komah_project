@@ -3,7 +3,6 @@ import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 
-/// Tombol utama bergradasi koral-amber dengan bentuk pill dan state disabled.
 class GradientButton extends StatelessWidget {
   const GradientButton({
     super.key,

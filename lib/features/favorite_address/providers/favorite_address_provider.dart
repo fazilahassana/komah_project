@@ -7,10 +7,8 @@ import 'package:http/http.dart' as http;
 import '../../../core/services/api_config.dart';
 import '../models/favorite_address.dart';
 
-/// Status proses asinkron fitur Alamat Favorit.
 enum AddressStatus { idle, saving, saved, deleting, deleted }
 
-/// Layer interaksi (state, validasi, sinkronisasi MySQL, loading, undo).
 class FavoriteAddressProvider extends ChangeNotifier {
   FavoriteAddressProvider({
     List<FavoriteAddress>? initialAddresses,
@@ -62,7 +60,6 @@ class FavoriteAddressProvider extends ChangeNotifier {
   bool _showDeletedBanner = false;
   Timer? _undoTimer;
 
-  // State form alamat (25b)
   String _formLabel = defaultLabel;
   String _formFullAddress = '';
   String _formDetail = '';
@@ -89,7 +86,6 @@ class FavoriteAddressProvider extends ChangeNotifier {
   bool get hasFullAddress => _formFullAddress.isNotEmpty;
   int get detailLength => _formDetail.length;
 
-  /// Mengambil daftar alamat favorit dari backend MySQL (fallback ke data lokal bila offline).
   Future<void> loadAddresses() async {
     if (!enableApi) return;
     _isLoading = true;
@@ -108,14 +104,12 @@ class FavoriteAddressProvider extends ChangeNotifier {
           );
       }
     } catch (_) {
-      // Tetap gunakan daftar in-memory jika server MySQL belum aktif.
     } finally {
       _isLoading = false;
       notifyListeners();
     }
   }
 
-  /// Menyiapkan form untuk menambah alamat baru (default label: Lainnya).
   void prepareAdd() {
     _isEditMode = false;
     _selected = null;
@@ -129,7 +123,6 @@ class FavoriteAddressProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Menyiapkan form untuk mengubah alamat yang dipilih.
   void prepareEdit(FavoriteAddress address) {
     _isEditMode = true;
     _selected = address;
@@ -167,7 +160,6 @@ class FavoriteAddressProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Menerapkan alamat hasil pilihan peta beserta koordinat opsional dan menghapus error.
   void applyMapAddress(
     String address, {
     double? latitude,
@@ -186,7 +178,6 @@ class FavoriteAddressProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Mengembalikan pesan error jika kosong atau hanya spasi.
   String? validateFullAddress(String? value) {
     if (value == null || value.trim().isEmpty) {
       return 'Alamat lengkap wajib diisi';
@@ -200,7 +191,6 @@ class FavoriteAddressProvider extends ChangeNotifier {
     return _fullAddressError == null;
   }
 
-  /// Menyimpan atau memperbarui alamat ke MySQL dengan animasi proses 2 detik.
   Future<void> saveAddress({
     String? label,
     String? fullAddress,
@@ -248,7 +238,6 @@ class FavoriteAddressProvider extends ChangeNotifier {
           }
         }
       } catch (_) {
-        // Fallback lokal jika server offline.
       }
     }
 
@@ -289,10 +278,8 @@ class FavoriteAddressProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Alamat tidak bisa dihapus jika sedang dipakai pada pesanan berjalan.
   bool canDelete(FavoriteAddress address) => !address.isInUse;
 
-  /// Menghapus alamat dari MySQL dengan animasi proses 2 detik lalu memicu banner 5 detik.
   Future<void> deleteAddress(FavoriteAddress address) async {
     _undoTimer?.cancel();
     _status = AddressStatus.deleting;
@@ -306,7 +293,6 @@ class FavoriteAddressProvider extends ChangeNotifier {
         );
         await http.delete(uri).timeout(_timeout);
       } catch (_) {
-        // Abaikan jika offline agar alur lokal tetap berjalan.
       }
     }
 
@@ -334,7 +320,6 @@ class FavoriteAddressProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Mengembalikan alamat yang baru dihapus ke posisi indeks semula dan memulihkan di MySQL.
   void undoDelete() {
     _undoTimer?.cancel();
     final item = _lastDeleted;
@@ -366,7 +351,6 @@ class FavoriteAddressProvider extends ChangeNotifier {
           )
           .timeout(_timeout);
     } catch (_) {
-      // Abaikan jika server sedang tidak tersedia.
     }
   }
 

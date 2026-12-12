@@ -9,15 +9,12 @@ import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../routes/app_routes.dart';
 
-/// Handler top-level untuk pesan FCM saat aplikasi di background atau terminated.
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   debugPrint('Pesan background diterima: ${message.messageId}');
   debugPrint('Data: ${message.data}');
 }
 
-/// Mengatur izin notifikasi, registrasi Firebase Installation ID (FID),
-/// banner foreground bergaya KOMAH, serta navigasi saat notifikasi ditekan.
 class NotificationService {
   NotificationService(
     this.navigatorKey, {
@@ -33,10 +30,8 @@ class NotificationService {
 
   FirebaseMessaging get _messaging => FirebaseMessaging.instance;
 
-  /// Firebase Installation ID (FID) perangkat ini untuk pengiriman uji di Firebase Console.
   final ValueNotifier<String?> installationId = ValueNotifier<String?>(null);
 
-  /// Status izin notifikasi yang diberikan pengguna.
   final ValueNotifier<AuthorizationStatus?> authorizationStatus =
       ValueNotifier<AuthorizationStatus?>(null);
 
@@ -44,11 +39,12 @@ class NotificationService {
   StreamSubscription<RemoteMessage>? _messageSubscription;
   StreamSubscription<RemoteMessage>? _openedAppSubscription;
   RemoteMessage? _pendingInitialMessage;
+  OverlayEntry? _activeBannerEntry;
+  Timer? _bannerTimer;
   bool _initialized = false;
 
   bool get hasPendingInitialMessage => _pendingInitialMessage != null;
 
-  /// Menjalankan navigasi tertunda bila aplikasi dibuka dari notifikasi saat terminated.
   void consumePendingInitialMessage() {
     final pending = _pendingInitialMessage;
     if (pending == null) return;
@@ -72,14 +68,12 @@ class NotificationService {
     }
   }
 
-  /// Meminta izin menampilkan notifikasi (wajib pada Android 13+).
   Future<void> _requestPermission() async {
     final settings = await _messaging.requestPermission();
     authorizationStatus.value = settings.authorizationStatus;
     debugPrint('Status izin: ${settings.authorizationStatus}');
   }
 
-  /// Berlangganan onRegistered SEBELUM memanggil register() agar FID tidak terlewat.
   void _listenRegistration() {
     _registrationSubscription?.cancel();
     _registrationSubscription = _messaging.onRegistered.listen(
@@ -110,7 +104,6 @@ class NotificationService {
     });
   }
 
-  /// Menangani notifikasi yang membuka aplikasi dari keadaan terminated.
   Future<void> _handleInitialMessage() async {
     final RemoteMessage? initialMessage = await _messaging.getInitialMessage();
     if (initialMessage != null) {
@@ -119,15 +112,17 @@ class NotificationService {
     }
   }
 
-  /// Menampilkan banner notifikasi lokal (mis. saat estimasi tarif Modul 2 berubah).
   void showLocalNotificationBanner({
+    BuildContext? context,
     required String title,
     required String body,
     String type = 'fareEstimateChanged',
     String? orderId,
+    Map<String, dynamic>? payload,
     bool openNotificationsOnTap = false,
   }) {
-    final overlayContext = navigatorKey.currentState?.overlay?.context;
+    final overlayContext =
+        context ?? navigatorKey.currentState?.overlay?.context;
     if (overlayContext == null) return;
     _showBannerInternal(
       overlayContext: overlayContext,
@@ -141,7 +136,7 @@ class NotificationService {
           navigatorKey.currentState?.pushNamed(AppRoutes.notifications);
           return;
         }
-        _navigateByType(type: type, orderId: orderId);
+        _navigateByType(type: type, orderId: orderId, data: payload);
       },
     );
   }
@@ -154,7 +149,6 @@ class NotificationService {
         type == 'tarif_berubah';
   }
 
-  /// Menampilkan banner notifikasi di dalam aplikasi saat foreground (nuansa UI KOMAH).
   void _showInAppBanner(RemoteMessage message) {
     final overlayContext = navigatorKey.currentState?.overlay?.context;
     if (overlayContext == null) return;
@@ -177,6 +171,13 @@ class NotificationService {
     );
   }
 
+  void _dismissActiveBanner() {
+    _bannerTimer?.cancel();
+    _bannerTimer = null;
+    _activeBannerEntry?.remove();
+    _activeBannerEntry = null;
+  }
+
   void _showBannerInternal({
     required BuildContext overlayContext,
     required String title,
@@ -184,73 +185,147 @@ class NotificationService {
     required IconData icon,
     required VoidCallback onTapAction,
   }) {
-    final messenger = ScaffoldMessenger.of(overlayContext);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.textTitle,
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 6),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.card),
-          ),
-          content: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              messenger.hideCurrentSnackBar();
-              onTapAction();
-            },
-            child: Row(
-              children: [
-                Container(
-                  width: AppSizes.pinCircleSm,
-                  height: AppSizes.pinCircleSm,
-                  decoration: const BoxDecoration(
-                    color: AppColors.peach,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    icon,
-                    color: AppColors.purpleDark,
-                    size: AppSizes.iconMd,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: AppSizes.singleLine,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.buttonPrimary,
-                      ),
-                      if (body.isNotEmpty)
-                        Text(
-                          body,
-                          maxLines: AppSizes.addressMaxLines,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyles.headerSubtitle,
+    final overlay =
+        Overlay.maybeOf(overlayContext, rootOverlay: true) ??
+        navigatorKey.currentState?.overlay;
+    if (overlay == null) return;
+
+    _dismissActiveBanner();
+
+    final bannerKey = ValueKey<String>(
+      'top-notif-${DateTime.now().microsecondsSinceEpoch}',
+    );
+    late final OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (ctx) => Positioned(
+        top: 0,
+        left: 0,
+        right: 0,
+        child: SafeArea(
+          bottom: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.sm,
+              AppSpacing.lg,
+              0,
+            ),
+            child: TweenAnimationBuilder<Offset>(
+              tween: Tween<Offset>(
+                begin: const Offset(0, -1),
+                end: Offset.zero,
+              ),
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              builder: (context, offset, child) {
+                return FractionalTranslation(
+                  translation: offset,
+                  child: child,
+                );
+              },
+              child: Dismissible(
+                key: bannerKey,
+                direction: DismissDirection.up,
+                onDismissed: (_) {
+                  if (_activeBannerEntry == entry) {
+                    _bannerTimer?.cancel();
+                    _bannerTimer = null;
+                    _activeBannerEntry = null;
+                  }
+                  entry.remove();
+                },
+                child: Material(
+                  color: AppColors.transparent,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      _dismissActiveBanner();
+                      onTapAction();
+                    },
+                    child: Container(
+                      padding: AppSpacing.summaryCardPadding,
+                      decoration: BoxDecoration(
+                        color: AppColors.white,
+                        borderRadius: BorderRadius.circular(AppRadius.floatingBar),
+                        border: Border.all(
+                          color: AppColors.border,
+                          width: AppSpacing.borderThin,
                         ),
-                    ],
+                        boxShadow: const [
+                          BoxShadow(
+                            color: AppColors.floatingShadow,
+                            blurRadius: AppSpacing.floatingShadowBlur,
+                            offset: Offset(0, AppSpacing.floatingShadowOffsetY),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            width: AppSizes.pinCircleSm,
+                            height: AppSizes.pinCircleSm,
+                            decoration: const BoxDecoration(
+                              color: AppColors.peach,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              icon,
+                              color: AppColors.purpleDark,
+                              size: AppSizes.iconMd,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Text('KOMah', style: AppTextStyles.spotSectionHeader),
+                                    const SizedBox(width: AppSpacing.xs),
+                                    Text('• Baru saja', style: AppTextStyles.notificationTime),
+                                    const Spacer(),
+                                    Text('Lihat', style: AppTextStyles.bannerUndo),
+                                  ],
+                                ),
+                                const SizedBox(height: AppSpacing.xxs),
+                                Text(
+                                  title,
+                                  maxLines: AppSizes.singleLine,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyles.cardTitle,
+                                ),
+                                if (body.isNotEmpty) ...[
+                                  const SizedBox(height: AppSpacing.xxs),
+                                  Text(
+                                    body,
+                                    maxLines: AppSizes.addressMaxLines,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTextStyles.cardSubtitle,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-              ],
+              ),
             ),
           ),
-          action: SnackBarAction(
-            label: 'Lihat',
-            textColor: AppColors.amber,
-            onPressed: onTapAction,
-          ),
         ),
-      );
+      ),
+    );
+
+    _activeBannerEntry = entry;
+    overlay.insert(entry);
+    _bannerTimer = Timer(const Duration(seconds: 5), _dismissActiveBanner);
   }
 
-  /// Membaca payload Custom data ('type' & 'orderId'/'itemId') lalu membuka layar tujuan.
   void _handleMessageTap(RemoteMessage message) {
     final String? type = message.data['type'] as String?;
     final String? orderId =
@@ -283,6 +358,10 @@ class NotificationService {
       case 'estimasi_tarif_berubah':
       case 'fare_changed':
       case 'tarif_berubah':
+        if (data != null) {
+          onCampusSpotPayload?.call(data);
+        }
+        nav.pushNamed(AppRoutes.fareEstimate);
       case 'campusSpot':
       case 'campus_spot':
       case 'titik_populer':
@@ -313,6 +392,7 @@ class NotificationService {
   }
 
   void dispose() {
+    _dismissActiveBanner();
     _registrationSubscription?.cancel();
     _messageSubscription?.cancel();
     _openedAppSubscription?.cancel();

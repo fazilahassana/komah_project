@@ -5,7 +5,6 @@ import 'package:komah_project/core/theme/app_text_styles.dart';
 import 'package:komah_project/core/widgets/danger_button.dart';
 import 'package:komah_project/core/widgets/soft_button.dart';
 
-/// Dialog konfirmasi hapus alamat (25f).
 class ConfirmDeleteDialog extends StatelessWidget {
   const ConfirmDeleteDialog({
     super.key,

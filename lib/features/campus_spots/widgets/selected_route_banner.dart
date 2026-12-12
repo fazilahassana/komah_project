@@ -3,7 +3,6 @@ import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 
-/// Ringkasan singkat Lokasi Jemput, Tujuan, dan estimasi jarak/tarif Modul 2 (FR-07).
 class SelectedRouteBanner extends StatelessWidget {
   const SelectedRouteBanner({
     super.key,

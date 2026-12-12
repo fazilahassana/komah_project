@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'campus_spot.dart';
 
-/// Hasil estimasi jarak, durasi, dan tarif berdasarkan rute Modul 2 (FR-07).
 class FareEstimate {
   const FareEstimate({
     required this.distanceKm,
@@ -20,15 +19,22 @@ class FareEstimate {
   final String pickupName;
   final String destinationName;
 
+  int get baseFare => FareEstimator.baseFareFor(service);
+
+  int get distanceFee => math.max(0, estimatedFare - baseFare);
+
   String get formattedDistance =>
       '${distanceKm.toStringAsFixed(1).replaceAll('.', ',')} km';
 
   String get formattedFare => FareEstimator.formatRupiah(estimatedFare);
 
+  String get formattedBaseFare => FareEstimator.formatRupiah(baseFare);
+
+  String get formattedDistanceFee => FareEstimator.formatRupiah(distanceFee);
+
   String get formattedDuration => '$durationMinutes menit';
 }
 
-/// Perubahan estimasi tarif yang memicu notifikasi Modul 2.
 class FareEstimateChange {
   const FareEstimateChange({
     required this.previousFare,
@@ -39,12 +45,99 @@ class FareEstimateChange {
   final FareEstimate current;
 }
 
-/// Kalkulator estimasi jarak dan tarif per layanan (Layer B, pure Dart).
+class FareEstimateNotice {
+  const FareEstimateNotice({
+    required this.pickup,
+    required this.destination,
+    required this.service,
+    required this.distanceKm,
+    required this.durationMinutes,
+    required this.newFare,
+    this.oldFare,
+  });
+
+  final String pickup;
+  final String destination;
+  final String service;
+  final double distanceKm;
+  final int durationMinutes;
+  final int newFare;
+  final int? oldFare;
+
+  int get baseFare => FareEstimator.baseFareFor(service);
+
+  int get distanceFee => math.max(0, newFare - baseFare);
+
+  int get difference => oldFare == null ? 0 : newFare - oldFare!;
+
+  String get formattedDistance =>
+      '${distanceKm.toStringAsFixed(1).replaceAll('.', ',')} km';
+
+  String get formattedDuration => '$durationMinutes menit';
+
+  String get formattedNewFare => FareEstimator.formatRupiah(newFare);
+
+  String get formattedOldFare =>
+      oldFare == null ? '-' : FareEstimator.formatRupiah(oldFare!);
+
+  String get formattedBaseFare => FareEstimator.formatRupiah(baseFare);
+
+  String get formattedDistanceFee => FareEstimator.formatRupiah(distanceFee);
+
+  String get formattedDifference {
+    if (oldFare == null || difference == 0) return 'Rp0';
+    final prefix = difference > 0 ? '+' : '-';
+    return '$prefix${FareEstimator.formatRupiah(difference.abs())}';
+  }
+
+  static int? _parseRupiah(String raw) {
+    final digits = raw.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.isEmpty) return null;
+    return int.tryParse(digits);
+  }
+
+  static FareEstimateNotice? parseFromBody(String body) {
+    final match = RegExp(
+      r'^Rute\s+(.+?)\s+→\s+(.+?)\s+\(([\d.,]+)\s*km\):\s*(?:tarif\s+(.+?)|estimasi\s+tarif)\s+berubah\s+dari\s+(Rp[\d.]+)\s+menjadi\s+(Rp[\d.]+)',
+    ).firstMatch(body.trim());
+    if (match == null) return null;
+
+    final pickup = (match.group(1) ?? '').trim();
+    final destination = (match.group(2) ?? '').trim();
+    final distRaw = (match.group(3) ?? '1.0').replaceAll(',', '.');
+    final distanceKm = double.tryParse(distRaw) ?? 1.0;
+    final service = (match.group(4) ?? 'Antar Orang').trim();
+    final oldFare = _parseRupiah(match.group(5) ?? '');
+    final newFare = _parseRupiah(match.group(6) ?? '') ?? 0;
+
+    return FareEstimateNotice(
+      pickup: pickup,
+      destination: destination,
+      service: service.isEmpty ? 'Antar Orang' : service,
+      distanceKm: distanceKm,
+      durationMinutes: (distanceKm * 4).ceil().clamp(3, 45),
+      oldFare: oldFare,
+      newFare: newFare,
+    );
+  }
+}
+
 class FareEstimator {
   FareEstimator._();
 
   static const double _earthRadiusKm = 6371.0;
   static const double _roadFactor = 1.25;
+
+  static int baseFareFor(String service) {
+    switch (service) {
+      case 'Antar Makanan':
+        return 6000;
+      case 'Antar Barang':
+        return 7000;
+      default:
+        return 5000;
+    }
+  }
 
   static String formatRupiah(int amount) {
     final s = amount.abs().toString();
@@ -90,7 +183,6 @@ class FareEstimator {
     );
   }
 
-  /// Menghitung estimasi rute dari nama lokasi (dengan dukungan koordinat spot jika cocok).
   static FareEstimate? estimateFromRoute({
     required String pickupName,
     required String destinationName,
@@ -151,7 +243,7 @@ class FareEstimator {
     for (final unit in combined.codeUnits) {
       hash = (hash * 31 + unit) & 0x7fffffff;
     }
-    final steps = 6 + (hash % 25); // 0.6 km .. 3.0 km
+    final steps = 6 + (hash % 25);
     return steps / 10.0;
   }
 

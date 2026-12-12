@@ -5,7 +5,6 @@ import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 import 'komah_bottom_nav.dart';
 
-/// Header ungu bergradasi dengan tombol kembali, teks KOMah atau progress langkah.
 class KomahHeader extends StatelessWidget {
   const KomahHeader({
     super.key,
@@ -107,7 +106,6 @@ class KomahHeader extends StatelessWidget {
   }
 }
 
-/// Kerangka layar utama dengan header ungu berdekorasi dan sheet putih melengkung.
 class KomahScaffold extends StatelessWidget {
   const KomahScaffold({
     super.key,
@@ -151,7 +149,6 @@ class KomahScaffold extends StatelessWidget {
           decoration: const BoxDecoration(gradient: AppColors.headerGradient),
           child: Stack(
             children: [
-              // Bentuk lengkung dekoratif transparan di sisi kanan header.
               Positioned(
                 top: AppSizes.headerCircleTopOffset,
                 right: AppSizes.headerCircleRightOffset,

@@ -3,7 +3,6 @@ import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 
-/// Tombol destruktif berwarna merah untuk konfirmasi hapus.
 class DangerButton extends StatelessWidget {
   const DangerButton({
     super.key,

@@ -3,7 +3,6 @@ import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 
-/// Dua tombol pintasan untuk memilih lokasi lewat GPS terkini atau pin pada Maps (FR-05).
 class MapGpsActions extends StatelessWidget {
   const MapGpsActions({
     super.key,

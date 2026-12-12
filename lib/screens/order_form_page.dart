@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -20,8 +22,6 @@ import '../widgets/komah_inputs.dart';
 import '../widgets/location_input.dart';
 import '../widgets/primary_button.dart';
 
-/// Hanya mengizinkan angka desimal: 1 digit depan, maksimal 2 digit
-/// desimal (contoh: 2, 2,5, 0.75). Input yang melanggar ditolak.
 class _WeightInputFormatter extends TextInputFormatter {
   static final _pattern = RegExp(r'^\d?([.,]\d{0,2})?$');
 
@@ -33,9 +33,6 @@ class _WeightInputFormatter extends TextInputFormatter {
 }
 
 class OrderFormPage extends StatefulWidget {
-  // service      : layanan terpilih (form baru).
-  // initialOrder : terisi dari tombol Ubah (Konfirmasi), Pesan Lagi, atau mode edit.
-  // editing      : true = mengubah pesanan yang sudah dibuat (FR-02).
   const OrderFormPage({
     super.key,
     this.service = 'Antar Orang',
@@ -52,10 +49,8 @@ class OrderFormPage extends StatefulWidget {
 }
 
 class _OrderFormPageState extends State<OrderFormPage> {
-  // [VALIDATION] Kunci untuk memvalidasi Form.
   final _formKey = GlobalKey<FormState>();
 
-  // [INPUT/EVENT] Controller membaca isi field.
   final _pickupController = TextEditingController();
   final _destinationController = TextEditingController();
   final _weightController = TextEditingController();
@@ -64,16 +59,13 @@ class _OrderFormPageState extends State<OrderFormPage> {
   String? _canteen;
   String? _menu;
   String? _category;
-  Uint8List? _photo; // foto Antar Barang (opsional)
+  Uint8List? _photo;
   final _picker = ImagePicker();
 
-  // [STATE] error = validasi gagal (ringkasan error tampil),
-  // loading = sedang menyimpan (mode ubah).
   OrderStatus _status = OrderStatus.initial;
   bool get _saving => _status == OrderStatus.loading;
   bool get _showSummary => _status == OrderStatus.error;
 
-  // Setelah submit pertama gagal, validasi berjalan saat pengguna mengetik.
   AutovalidateMode _autovalidate = AutovalidateMode.disabled;
 
   late final String _service = widget.initialOrder?.service ?? widget.service;
@@ -81,10 +73,11 @@ class _OrderFormPageState extends State<OrderFormPage> {
   bool get _isItem => _service == 'Antar Barang';
   bool get _isPerson => !_isFood && !_isItem;
 
-  // Motor hanya untuk 1 penumpang, jadi jumlah tidak diinput pengguna.
   static const int _passengers = 1;
 
   int? _lastEstimatedFare;
+  Timer? _routeDebounce;
+  bool _suppressRouteListener = false;
 
   @override
   void initState() {
@@ -115,7 +108,6 @@ class _OrderFormPageState extends State<OrderFormPage> {
           _destinationController.text = spotProvider.destinationSpot!.name;
         }
       } catch (_) {
-        // Aman jika OrderFormPage dirender terpisah tanpa MultiProvider.
       }
     }
     _lastEstimatedFare = _computeRouteEstimate()?.estimatedFare;
@@ -125,6 +117,7 @@ class _OrderFormPageState extends State<OrderFormPage> {
 
   @override
   void dispose() {
+    _routeDebounce?.cancel();
     _pickupController.removeListener(_onRouteFieldChanged);
     _destinationController.removeListener(_onRouteFieldChanged);
     _pickupController.dispose();
@@ -134,15 +127,12 @@ class _OrderFormPageState extends State<OrderFormPage> {
     super.dispose();
   }
 
-  // ── [VALIDATION] ──
   static const int _minLocationChars = 3;
   static const int _maxLocationChars = 100;
-  static const int _maxPhotoBytes = 5 * 1024 * 1024; // 5 MB
+  static const int _maxPhotoBytes = 5 * 1024 * 1024;
 
-  // Rapikan: buang spasi di tepi dan spasi ganda.
   String _clean(String s) => s.trim().replaceAll(RegExp(r'\s+'), ' ');
 
-  // Aturan umum kolom lokasi.
   String? _validateLocation(String? v, String label) {
     final text = _clean(v ?? '');
     if (text.isEmpty) return '$label wajib diisi.';
@@ -193,7 +183,6 @@ class _OrderFormPageState extends State<OrderFormPage> {
     return null;
   }
 
-  // Catatan opsional; hanya dibatasi panjangnya.
   String? _validateNote(String? v) {
     final max = _isPerson ? 100 : 500;
     if ((v ?? '').trim().length > max) {
@@ -230,15 +219,25 @@ class _OrderFormPageState extends State<OrderFormPage> {
     );
   }
 
-  void _onRouteFieldChanged() {
+  void _evaluateFareNotification() {
     final estimate = _computeRouteEstimate();
-    if (estimate != null) {
-      final prev = _lastEstimatedFare;
-      _lastEstimatedFare = estimate.estimatedFare;
-      if (prev != null && prev != estimate.estimatedFare) {
-        _emitFareEstimateNotification(prev, estimate);
-      }
+    if (estimate == null) return;
+    final prev = _lastEstimatedFare;
+    _lastEstimatedFare = estimate.estimatedFare;
+    if (prev != null && prev != estimate.estimatedFare) {
+      _emitFareEstimateNotification(prev, estimate);
     }
+  }
+
+  void _onRouteFieldChanged() {
+    if (_suppressRouteListener) return;
+    _routeDebounce?.cancel();
+    _routeDebounce = Timer(
+      const Duration(milliseconds: 600),
+      () {
+        if (mounted) _evaluateFareNotification();
+      },
+    );
     if (mounted) {
       setState(() {});
     }
@@ -255,14 +254,37 @@ class _OrderFormPageState extends State<OrderFormPage> {
             service: current.service,
           );
       notificationService.showLocalNotificationBanner(
+        context: context,
         title: created.title,
         body: created.body,
         type: 'fareEstimateChanged',
-        openNotificationsOnTap: true,
+        payload: {
+          'type': 'fareEstimateChanged',
+          'pickup': current.pickupName,
+          'destination': current.destinationName,
+          'service': current.service,
+          'distanceKm': '${current.distanceKm}',
+          'oldFare': '$oldFare',
+          'newFare': '${current.estimatedFare}',
+        },
       );
     } catch (_) {
-      // Aman jika dirender terpisah tanpa NotificationProvider.
     }
+  }
+
+  void _openFareEstimateScreen(FareEstimate estimate) {
+    final notice = FareEstimateNotice(
+      pickup: estimate.pickupName,
+      destination: estimate.destinationName,
+      service: estimate.service,
+      distanceKm: estimate.distanceKm,
+      durationMinutes: estimate.durationMinutes,
+      newFare: estimate.estimatedFare,
+    );
+    try {
+      context.read<CampusSpotProvider>().setFareNotice(notice);
+    } catch (_) {}
+    Navigator.pushNamed(context, AppRoutes.fareEstimate, arguments: notice);
   }
 
   Widget _fareEstimateCard() {
@@ -270,41 +292,48 @@ class _OrderFormPageState extends State<OrderFormPage> {
     if (estimate == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 12),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: AppColors.softPurple,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Row(
-          children: [
-            const Icon(Icons.route_outlined, size: 20, color: AppColors.purple),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Estimasi Jarak & Tarif',
-                    style: AppTextStyles.detailLabel.copyWith(fontSize: 11.5),
-                  ),
-                  Text(
-                    '${estimate.formattedDistance} • ${estimate.formattedDuration}',
-                    style: AppTextStyles.fieldLabel.copyWith(fontSize: 13),
-                  ),
-                ],
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: _saving ? null : () => _openFareEstimateScreen(estimate),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: AppColors.softPurple,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.route_outlined, size: 20, color: AppColors.purple),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Estimasi Jarak & Tarif',
+                      style: AppTextStyles.detailLabel.copyWith(fontSize: 11.5),
+                    ),
+                    Text(
+                      '${estimate.formattedDistance} • ${estimate.formattedDuration}',
+                      style: AppTextStyles.fieldLabel.copyWith(fontSize: 13),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            Text(
-              estimate.formattedFare,
-              style: AppTextStyles.cardTitle.copyWith(
-                color: AppColors.purple,
-                fontSize: 15,
+              Text(
+                estimate.formattedFare,
+                style: AppTextStyles.cardTitle.copyWith(
+                  color: AppColors.purple,
+                  fontSize: 15,
+                ),
               ),
-            ),
-          ],
+              const SizedBox(width: 4),
+              const Icon(Icons.chevron_right_rounded,
+                  size: 18, color: AppColors.purple),
+            ],
+          ),
         ),
       ),
     );
@@ -312,6 +341,7 @@ class _OrderFormPageState extends State<OrderFormPage> {
 
   Future<void> _openCampusSpots() async {
     FocusScope.of(context).unfocus();
+    final prevFareBefore = _computeRouteEstimate()?.estimatedFare ?? _lastEstimatedFare;
     try {
       context.read<CampusSpotProvider>()
         ..setActiveService(_service)
@@ -321,13 +351,32 @@ class _OrderFormPageState extends State<OrderFormPage> {
     final result = await Navigator.pushNamed(context, AppRoutes.campusSpots);
     if (!mounted || result is! LocationSelectionResult) return;
 
+    _routeDebounce?.cancel();
+    _suppressRouteListener = true;
     if (result.role == SpotRole.pickup && !_isFood) {
       _pickupController.text = result.spot.name;
-      _snack('Lokasi jemput diisi: ${result.spot.name}');
     } else {
       _destinationController.text = result.spot.name;
+    }
+    _suppressRouteListener = false;
+
+    final nextEstimate = _computeRouteEstimate();
+    if (nextEstimate != null) {
+      _lastEstimatedFare = nextEstimate.estimatedFare;
+      if (prevFareBefore != null && prevFareBefore != nextEstimate.estimatedFare) {
+        _emitFareEstimateNotification(prevFareBefore, nextEstimate);
+      } else {
+        _snack(
+          result.role == SpotRole.pickup && !_isFood
+              ? 'Lokasi jemput diisi: ${result.spot.name}'
+              : '${_isFood ? 'Lokasi pengantaran' : 'Tujuan'} diisi: ${result.spot.name}',
+        );
+      }
+    } else {
       _snack(
-        '${_isFood ? 'Lokasi pengantaran' : 'Tujuan'} diisi: ${result.spot.name}',
+        result.role == SpotRole.pickup && !_isFood
+            ? 'Lokasi jemput diisi: ${result.spot.name}'
+            : '${_isFood ? 'Lokasi pengantaran' : 'Tujuan'} diisi: ${result.spot.name}',
       );
     }
     setState(() {});
@@ -370,7 +419,6 @@ class _OrderFormPageState extends State<OrderFormPage> {
         ),
       );
 
-  // [INPUT/EVENT] Ambil foto dari kamera atau galeri.
   Future<void> _pickPhoto(ImageSource source) async {
     try {
       final file = await _picker.pickImage(
@@ -378,25 +426,20 @@ class _OrderFormPageState extends State<OrderFormPage> {
       if (file == null) return;
       final bytes = await file.readAsBytes();
       if (!mounted) return;
-      // [VALIDATION] Batasi ukuran foto.
       if (bytes.lengthInBytes > _maxPhotoBytes) {
         _snack('Ukuran foto maksimal 5 MB, ya.');
         return;
       }
-      setState(() => _photo = bytes); // [STATE]
+      setState(() => _photo = bytes);
     } catch (_) {
       if (!mounted) return;
-      // [FEEDBACK] Kamera tidak tersedia (mis. di browser).
       _snack('Tidak dapat membuka kamera. Coba pilih dari galeri.');
     }
   }
 
-  // [INPUT/EVENT] Tombol "Lanjutkan" / "Simpan Perubahan".
   Future<void> _submit() async {
     FocusScope.of(context).unfocus();
 
-    // [VALIDATION] Jika tidak valid: error di bawah field, ringkasan error
-    // di atas tombol, dan pengguna tetap di layar ini.
     if (!_formKey.currentState!.validate()) {
       setState(() {
         _status = OrderStatus.error;
@@ -431,12 +474,10 @@ class _OrderFormPageState extends State<OrderFormPage> {
       photo: _isItem ? _photo : null,
     );
 
-    // [NAVIGATION] Mengirim: Order ke halaman Konfirmasi.
     Navigator.pushNamed(context, AppRoutes.orderConfirmation,
         arguments: order);
   }
 
-  // [FR-02] Simpan perubahan, lalu kembalikan Order hasil edit.
   Future<void> _saveEdit(String pickup, String destination, String note,
       int price, int passengers, double? weight) async {
     setState(() => _status = OrderStatus.loading);
@@ -455,7 +496,6 @@ class _OrderFormPageState extends State<OrderFormPage> {
       );
       final updated = await OrderRepository().updateOrder(edited);
       if (!mounted) return;
-      // [NAVIGATION/RESULT] Kembalikan Order hasil edit.
       Navigator.pop(context, updated);
     } catch (e) {
       if (!mounted) return;
@@ -464,7 +504,6 @@ class _OrderFormPageState extends State<OrderFormPage> {
     }
   }
 
-  // Bagian foto: hanya untuk Antar Barang.
   Widget _photoSection() {
     final outline = OutlinedButton.styleFrom(
       minimumSize: const Size(0, 48),
@@ -550,7 +589,6 @@ class _OrderFormPageState extends State<OrderFormPage> {
               Text(hint, style: AppTextStyles.detailLabel),
               const SizedBox(height: 20),
 
-              // ── Antar Makanan ──
               if (_isFood) ...[
                 const FieldLabel('Pilih Kantin/Warung', required: true),
                 KomahDropdown(
@@ -560,7 +598,7 @@ class _OrderFormPageState extends State<OrderFormPage> {
                   enabled: !_saving,
                   onChanged: (v) {
                     setState(() => _canteen = v);
-                    _onRouteFieldChanged();
+                    _evaluateFareNotification();
                   },
                 ),
                 const SizedBox(height: 18),
@@ -595,7 +633,6 @@ class _OrderFormPageState extends State<OrderFormPage> {
                     ),
                   ),
               ] else ...[
-                // ── Antar Orang & Antar Barang: lokasi ──
                 const FieldLabel('Lokasi Jemput', required: true),
                 LocationInput(
                   controller: _pickupController,
@@ -619,8 +656,6 @@ class _OrderFormPageState extends State<OrderFormPage> {
                 _campusSpotShortcut(),
                 _fareEstimateCard(),
 
-                // ── Antar Barang ──
-                // (Antar Orang tidak punya field tambahan: 1 penumpang.)
                 if (_isItem) ...[
                   const SizedBox(height: 18),
                   const FieldLabel('Jenis/Kategori Barang', required: true),
@@ -665,7 +700,6 @@ class _OrderFormPageState extends State<OrderFormPage> {
         bottom: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // [FEEDBACK] Ringkasan error di atas tombol.
             FormErrorSummary(visible: _showSummary),
             PrimaryButton(
               text: widget.editing ? 'Simpan Perubahan' : 'Lanjutkan',

@@ -1,6 +1,5 @@
 const str = (v) => (typeof v === 'string' ? v.trim() : '');
 
-// Baris MySQL -> JSON camelCase untuk Order (fitur Order Tracking).
 function toTrackingOrderJson(r) {
   return {
     id: r.id,
@@ -25,7 +24,6 @@ function toTrackingOrderJson(r) {
   };
 }
 
-// Baris MySQL -> JSON camelCase untuk AppNotification.
 function toNotificationJson(r) {
   return {
     id: r.id,
@@ -39,7 +37,6 @@ function toNotificationJson(r) {
   };
 }
 
-// Tambah kolom baru secara aman untuk tabel yang sudah ada (kompatibel MySQL 8 & MariaDB).
 async function ensureColumn(pool, tableName, colName, colDef) {
   const [cols] = await pool.execute(
     `SELECT COLUMN_NAME
@@ -62,7 +59,6 @@ function isFareEstimateType(type) {
   ].includes(type);
 }
 
-// Membuat tabel tracking_orders & notifications lalu isi seed awal jika kosong.
 async function initOrderTrackingTables(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS tracking_orders (
@@ -137,32 +133,9 @@ async function initOrderTrackingTables(pool) {
          'Terima kasih sudah bepergian bersama KOMah.', '1 jam lalu', 'orderCompleted', '#KM-02417', 0, 3)`
     );
   }
-
-  const [[{ m2Cnt }]] = await pool.query(
-    "SELECT COUNT(*) AS m2Cnt FROM notifications WHERE modul_asal = 'modul_2'"
-  );
-  if (m2Cnt === 0) {
-    await pool.execute(
-      `INSERT INTO notifications
-        (id, user_id, modul_asal, title, body, time_label, type, order_id, is_read, sort_order)
-       VALUES
-        ('notif-m2-fare', 'all', 'modul_2', 'Estimasi tarif berubah',
-         'Rute Fakultas Teknologi Informasi → Perpustakaan Pusat (1,5 km): estimasi tarif berubah dari Rp8.000 menjadi Rp10.000.',
-         'Baru saja', 'fareEstimateChanged', '', 0, -1)
-       ON DUPLICATE KEY UPDATE
-        modul_asal = VALUES(modul_asal),
-        title = VALUES(title),
-        body = VALUES(body),
-        time_label = VALUES(time_label),
-        type = VALUES(type),
-        order_id = VALUES(order_id)`
-    );
-  }
 }
 
-// Daftarkan endpoint Order Tracking & Notifikasi ke Express app.
 function registerOrderTrackingRoutes(app, getPool, wrap) {
-  // GET /tracking-orders?status=...&userId=...
   app.get('/tracking-orders', wrap(async (req, res) => {
     const pool = getPool();
     const status = str(req.query.status);
@@ -187,7 +160,6 @@ function registerOrderTrackingRoutes(app, getPool, wrap) {
     res.json(rows.map(toTrackingOrderJson));
   }));
 
-  // GET /tracking-orders/:id
   app.get('/tracking-orders/:id', wrap(async (req, res) => {
     const pool = getPool();
     const id = decodeURIComponent(req.params.id);
@@ -198,7 +170,6 @@ function registerOrderTrackingRoutes(app, getPool, wrap) {
     res.json(toTrackingOrderJson(rows[0]));
   }));
 
-  // PATCH /tracking-orders/:id/status
   app.patch('/tracking-orders/:id/status', wrap(async (req, res) => {
     const pool = getPool();
     const id = decodeURIComponent(req.params.id);
@@ -217,7 +188,6 @@ function registerOrderTrackingRoutes(app, getPool, wrap) {
     res.json(toTrackingOrderJson(rows[0]));
   }));
 
-  // GET /notifications?userId=...
   app.get('/notifications', wrap(async (req, res) => {
     const pool = getPool();
     const userId = str(req.query.userId);
@@ -230,7 +200,6 @@ function registerOrderTrackingRoutes(app, getPool, wrap) {
     res.json(rows.map(toNotificationJson));
   }));
 
-  // POST /notifications (menyimpan notifikasi masuk dari FCM / Modul 2 ke daftar)
   app.post('/notifications', wrap(async (req, res) => {
     const pool = getPool();
     const rawId = str(req.body.id) || `fcm-${Date.now()}`;
@@ -273,7 +242,6 @@ function registerOrderTrackingRoutes(app, getPool, wrap) {
     res.status(201).json(toNotificationJson(rows[0]));
   }));
 
-  // PATCH /notifications/:id/read
   app.patch('/notifications/:id/read', wrap(async (req, res) => {
     const pool = getPool();
     const id = decodeURIComponent(req.params.id);

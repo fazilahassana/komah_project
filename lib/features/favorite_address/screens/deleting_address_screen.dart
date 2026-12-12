@@ -5,7 +5,6 @@ import 'package:komah_project/features/favorite_address/providers/favorite_addre
 import 'package:komah_project/features/favorite_address/widgets/loading_state.dart';
 import 'package:provider/provider.dart';
 
-/// Layar 25h - Proses Menghapus Alamat.
 class DeletingAddressScreen extends StatefulWidget {
   const DeletingAddressScreen({super.key});
 

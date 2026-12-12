@@ -3,7 +3,6 @@ import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 
-/// Kartu ringkasan alamat tersimpan pada layar 25d.
 class SummaryCard extends StatelessWidget {
   const SummaryCard({
     super.key,

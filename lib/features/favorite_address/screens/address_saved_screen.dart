@@ -11,7 +11,6 @@ import 'package:komah_project/features/favorite_address/widgets/success_state.da
 import 'package:komah_project/features/favorite_address/widgets/summary_card.dart';
 import 'package:provider/provider.dart';
 
-/// Layar 25d - Alamat Berhasil Disimpan (Langkah 2 dari 2).
 class AddressSavedScreen extends StatelessWidget {
   const AddressSavedScreen({super.key});
 

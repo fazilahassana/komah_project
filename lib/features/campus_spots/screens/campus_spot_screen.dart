@@ -22,7 +22,6 @@ import 'package:komah_project/main.dart';
 import 'package:komah_project/utils/location_helper.dart';
 import 'package:provider/provider.dart';
 
-/// Layar 09b (semua state: default, hasil cari, tidak ditemukan, terpilih) & 09c.
 class CampusSpotScreen extends StatefulWidget {
   const CampusSpotScreen({super.key});
 
@@ -116,13 +115,21 @@ class _CampusSpotScreenState extends State<CampusSpotScreen> {
             service: change.current.service,
           );
       notificationService.showLocalNotificationBanner(
+        context: context,
         title: created.title,
         body: created.body,
         type: 'fareEstimateChanged',
-        openNotificationsOnTap: true,
+        payload: {
+          'type': 'fareEstimateChanged',
+          'pickup': change.current.pickupName,
+          'destination': change.current.destinationName,
+          'service': change.current.service,
+          'distanceKm': '${change.current.distanceKm}',
+          'oldFare': '${change.previousFare}',
+          'newFare': '${change.current.estimatedFare}',
+        },
       );
     } catch (_) {
-      // Aman bila dirender tanpa NotificationProvider di unit test terpisah.
     }
   }
 

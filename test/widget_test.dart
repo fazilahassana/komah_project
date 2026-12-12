@@ -310,7 +310,6 @@ void main() {
     expect(find.text('Driver sudah tiba'), findsOneWidget);
     expect(find.text('Pesanan selesai'), findsOneWidget);
 
-    // Tap driver notification -> Screen 16
     await tester.tap(find.text('Driver menuju lokasi jemput'));
     await tester.pumpAndSettle();
 
@@ -332,7 +331,6 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
 
-    // Kembali ke Notifikasi lalu tap Pesanan selesai -> Screen 18
     await tester.tap(find.byIcon(Icons.arrow_back_rounded));
     await tester.pumpAndSettle();
 
@@ -378,24 +376,20 @@ void main() {
     expect(find.text('#KM-02418'), findsOneWidget);
     expect(find.text('#KM-02417'), findsOneWidget);
 
-    // Filter Dalam Proses
     await tester.tap(find.text('Dalam Proses').first);
     await tester.pumpAndSettle();
     expect(find.text('#KM-02418'), findsOneWidget);
     expect(find.text('#KM-02417'), findsNothing);
 
-    // Filter Selesai
     await tester.tap(find.text('Selesai').first);
     await tester.pumpAndSettle();
     expect(find.text('#KM-02418'), findsNothing);
     expect(find.text('#KM-02417'), findsOneWidget);
 
-    // Tap Pesan Lagi
     await tester.tap(find.text('Pesan Lagi'));
     await tester.pumpAndSettle();
     expect(find.text('Fitur pesan lagi akan tersedia'), findsOneWidget);
 
-    // Tap Detail pada order selesai -> Screen 18
     await tester.tap(find.text('Detail'));
     await tester.pumpAndSettle();
     expect(find.text('Pesanan Selesai!'), findsOneWidget);
@@ -429,7 +423,6 @@ void main() {
     await tester.tap(find.byIcon(Icons.explore_outlined));
     await tester.pumpAndSettle();
 
-    // 09b-1: Default state
     expect(find.text('Titik Populer Kampus'), findsOneWidget);
     expect(find.text('Pilih lokasi jemput atau tujuan dengan cepat'), findsOneWidget);
     expect(find.text('Semua'), findsOneWidget);
@@ -437,12 +430,10 @@ void main() {
     expect(find.text('Fakultas Teknologi Informasi'), findsOneWidget);
     expect(find.text('0,6 km'), findsWidgets);
 
-    // Tombol nonaktif saat belum memilih -> tap tidak membuka 09c
     await tester.tap(find.text('Pilih Lokasi Ini'));
     await tester.pumpAndSettle();
     expect(find.text('Pilih Sebagai'), findsNothing);
 
-    // 09b-2: Hasil pencarian "Perpustakaan"
     await tester.enterText(
       find.widgetWithText(TextField, 'Cari fakultas, kantin, gerbang...'),
       'Perpustakaan',
@@ -456,7 +447,6 @@ void main() {
       findsOneWidget,
     );
 
-    // 09b-3: Tidak ditemukan "Stadion"
     await tester.enterText(
       find.widgetWithText(TextField, 'Cari fakultas, kantin, gerbang...'),
       'Stadion',
@@ -465,17 +455,14 @@ void main() {
     expect(find.text('Lokasi tidak ditemukan'), findsOneWidget);
     expect(find.text('Coba kata kunci atau kategori lain.'), findsOneWidget);
 
-    // Tombol clear (x) mengembalikan daftar
     await tester.tap(find.byIcon(Icons.close_rounded));
     await tester.pumpAndSettle();
     expect(find.text('Fakultas Teknologi Informasi'), findsOneWidget);
 
-    // 09b-4: Pilih FTI -> centang muncul & tombol aktif; tap lagi -> toggle batal
     await tester.tap(find.text('Fakultas Teknologi Informasi'));
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.check_rounded), findsOneWidget);
 
-    // Filter kategori Kantin mereset item terpilih FTI
     await tester.tap(find.text('Kantin').first);
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.check_rounded), findsNothing);
@@ -502,13 +489,11 @@ void main() {
     expect(find.text('Jadikan Lokasi Jemput'), findsOneWidget);
     expect(find.text('Jadikan Tujuan'), findsOneWidget);
 
-    // Dismiss sheet dengan tap scrim -> pilihan FTI tetap tersimpan
     await tester.tapAt(const Offset(20, 20));
     await tester.pumpAndSettle();
     expect(find.text('Pilih Sebagai'), findsNothing);
     expect(find.byIcon(Icons.check_rounded), findsOneWidget);
 
-    // Pilih sebagai Lokasi Jemput
     await tester.tap(find.text('Pilih Lokasi Ini'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Jadikan Lokasi Jemput'));
@@ -523,7 +508,6 @@ void main() {
       findsOneWidget,
     );
 
-    // Tunggu SnackBar selesai lalu buka lagi via ikon Titik Populer dan pilih Tujuan
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.explore_outlined));
@@ -667,7 +651,6 @@ void main() {
     expect(find.text('Cari nama tempat'), findsOneWidget);
     expect(find.text('Lokasi dipilih'), findsOneWidget);
 
-    // Kembali ke CampusSpotScreen dan pastikan banner muncul ketika lokasi dipilih.
     await tester.tap(find.byIcon(Icons.arrow_back_rounded).last);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -935,7 +918,7 @@ void main() {
     expect(provider.items.first.title, 'Estimasi tarif berubah');
   });
 
-  testWidgets('Modul 2 - NotificationScreen displays fare notification without module badge',
+  testWidgets('Modul 2 - NotificationScreen triggers fare notification and navigates to FareEstimateScreen',
       (WidgetTester tester) async {
     await tester.pumpWidget(
       _buildTestApp(
@@ -945,10 +928,24 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Estimasi tarif berubah'), findsOneWidget);
-    expect(find.text('Modul 2 • Estimasi Tarif'), findsNothing);
+    expect(find.text('Estimasi tarif berubah'), findsNothing);
     await tester.scrollUntilVisible(find.text('Simulasi Tarif Berubah'), 120);
-    expect(find.text('Simulasi Tarif Berubah'), findsOneWidget);
+    await tester.tap(find.text('Simulasi Tarif Berubah'));
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(find.text('Estimasi tarif berubah'), findsWidgets);
+    expect(find.text('Modul 2 • Estimasi Tarif'), findsNothing);
+
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(find.text('Estimasi tarif berubah'), -120);
+    await tester.tap(find.text('Estimasi tarif berubah'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Estimasi Tarif'), findsOneWidget);
+    expect(find.text('Rincian Estimasi Tarif'), findsOneWidget);
+    expect(find.text('Perubahan Estimasi Tarif'), findsOneWidget);
   });
 
   test('FCM Payload - CampusSpotProvider.applyNotificationPayload sets spot, route, and fare alert', () {
@@ -966,6 +963,9 @@ void main() {
     expect(provider.pickupSpot?.name, 'Fakultas Teknologi Informasi');
     expect(provider.destinationSpot?.name, 'Perpustakaan Pusat');
     expect(provider.currentEstimate, isNotNull);
+    expect(provider.activeFareNotice, isNotNull);
+    expect(provider.activeFareNotice?.oldFare, 8000);
+    expect(provider.activeFareNotice?.newFare, 10000);
     expect(
       provider.fareAlertMessage,
       'Estimasi tarif berubah dari Rp8.000 menjadi Rp10.000.',

@@ -3,7 +3,6 @@ import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 
-/// Item notifikasi tanpa border kartu dengan lingkaran ikon peach di kiri (Layar 15).
 class NotificationItem extends StatelessWidget {
   const NotificationItem({
     super.key,

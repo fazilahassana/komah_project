@@ -3,7 +3,6 @@ import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 
-/// Varian chip status pesanan & driver.
 enum StatusChipVariant {
   driverOnTheWay,
   inProgress,
@@ -11,7 +10,6 @@ enum StatusChipVariant {
   completed,
 }
 
-/// Chip status berbentuk pill pada layar 16 dan 17.
 class StatusChip extends StatelessWidget {
   const StatusChip({
     super.key,

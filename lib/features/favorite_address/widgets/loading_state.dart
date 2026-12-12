@@ -4,7 +4,6 @@ import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 import 'package:komah_project/core/widgets/info_box.dart';
 
-/// Tampilan loading terpusat dengan spinner oranye dan kotak peringatan.
 class LoadingState extends StatelessWidget {
   const LoadingState({
     super.key,

@@ -3,7 +3,6 @@ import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 
-/// Input teks berbingkai dengan state error, tombol hapus (x), ikon pin, dan counter.
 class AppTextField extends StatelessWidget {
   const AppTextField({
     super.key,

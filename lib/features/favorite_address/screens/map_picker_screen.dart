@@ -14,8 +14,6 @@ import 'package:latlong2/latlong.dart';
 const String _kUserAgentPackageName = 'com.example.komah_project';
 const LatLng _kUnandCenter = LatLng(-0.9142, 100.4590);
 
-/// Pemilih lokasi interaktif berbasis FlutterMap.
-/// Mengembalikan Map `{'address': String, 'latitude': double, 'longitude': double}`.
 class MapPickerScreen extends StatefulWidget {
   const MapPickerScreen({super.key});
 

@@ -4,7 +4,6 @@ import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 import 'role_option_tile.dart';
 
-/// Bottom sheet "Pilih Sebagai" untuk menentukan lokasi jemput atau tujuan (09c).
 class RolePickerSheet extends StatelessWidget {
   const RolePickerSheet({
     super.key,

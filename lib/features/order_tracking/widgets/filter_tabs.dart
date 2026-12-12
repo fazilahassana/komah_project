@@ -3,7 +3,6 @@ import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 
-/// Baris filter tab horizontal pada layar Riwayat Pesanan (Layar 17).
 class FilterTabs extends StatelessWidget {
   const FilterTabs({
     super.key,

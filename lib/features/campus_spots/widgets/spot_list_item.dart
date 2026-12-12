@@ -3,7 +3,6 @@ import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 
-/// Baris titik populer kampus dengan state normal dan terpilih (09b-1 s.d. 09b-4).
 class SpotListItem extends StatelessWidget {
   const SpotListItem({
     super.key,

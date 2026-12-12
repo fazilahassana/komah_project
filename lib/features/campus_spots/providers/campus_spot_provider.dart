@@ -9,7 +9,6 @@ import '../models/campus_spot.dart';
 import '../models/fare_estimate.dart';
 import '../models/spot_role.dart';
 
-/// Layer interaksi fitur Titik Populer Kampus (09b & 09c).
 class CampusSpotProvider extends ChangeNotifier {
   CampusSpotProvider({
     List<CampusSpot>? initialSpots,
@@ -20,7 +19,6 @@ class CampusSpotProvider extends ChangeNotifier {
   static const Duration _timeout = Duration(seconds: 4);
 
   static List<CampusSpot> _defaultSpots() => const [
-        // Fakultas
         CampusSpot(
           id: 'spot-fti',
           name: 'Fakultas Teknologi Informasi',
@@ -57,7 +55,6 @@ class CampusSpotProvider extends ChangeNotifier {
           latitude: -0.9165,
           longitude: 100.4578,
         ),
-        // Perpustakaan
         CampusSpot(
           id: 'spot-perpus',
           name: 'Perpustakaan Pusat',
@@ -67,7 +64,6 @@ class CampusSpotProvider extends ChangeNotifier {
           latitude: -0.9147,
           longitude: 100.4586,
         ),
-        // Kantin (dummy)
         CampusSpot(
           id: 'spot-kantin-pusat',
           name: 'Kantin Pusat',
@@ -77,7 +73,6 @@ class CampusSpotProvider extends ChangeNotifier {
           latitude: -0.9138,
           longitude: 100.4594,
         ),
-        // Kantin FTI (dummy)
         CampusSpot(
           id: 'spot-kantin-fti',
           name: 'Kantin FTI',
@@ -87,7 +82,6 @@ class CampusSpotProvider extends ChangeNotifier {
           latitude: -0.9141,
           longitude: 100.4611,
         ),
-        // Gerbang (dummy)
         CampusSpot(
           id: 'spot-gerbang-utama',
           name: 'Gerbang Utama UNAND',
@@ -97,7 +91,6 @@ class CampusSpotProvider extends ChangeNotifier {
           latitude: -0.9154,
           longitude: 100.4508,
         ),
-        // Gerbang belakang (dummy)
         CampusSpot(
           id: 'spot-gerbang-belakang',
           name: 'Gerbang Belakang UNAND',
@@ -119,6 +112,7 @@ class CampusSpotProvider extends ChangeNotifier {
   String _activeService = 'Antar Orang';
   FareEstimate? _currentEstimate;
   FareEstimateChange? _pendingEstimateChange;
+  FareEstimateNotice? _activeFareNotice;
   String? _fareAlertMessage;
   bool _isLoading = false;
 
@@ -131,10 +125,76 @@ class CampusSpotProvider extends ChangeNotifier {
   CampusSpot? get destinationSpot => _destinationSpot;
   String get activeService => _activeService;
   FareEstimate? get currentEstimate => _currentEstimate;
+  FareEstimateNotice? get activeFareNotice => _activeFareNotice;
   String? get fareAlertMessage => _fareAlertMessage;
   bool get hasQuery => _query.isNotEmpty;
   bool get canConfirm => _selectedSpot != null;
   bool get isLoading => _isLoading;
+
+  void setFareNotice(FareEstimateNotice? notice) {
+    _activeFareNotice = notice;
+    if (notice != null) {
+      _activeService = notice.service;
+      _pickupSpot = _findMatchingSpot(notice.pickup) ??
+          CampusSpot(
+            id: 'notice-pickup',
+            name: notice.pickup,
+            subtitle: 'Lokasi jemput',
+            category: SpotCategory.gerbang,
+            distanceKm: 0.6,
+          );
+      _destinationSpot = _findMatchingSpot(notice.destination) ??
+          CampusSpot(
+            id: 'notice-dest',
+            name: notice.destination,
+            subtitle: 'Lokasi tujuan',
+            category: SpotCategory.gerbang,
+            distanceKm: notice.distanceKm,
+          );
+      _currentEstimate = FareEstimate(
+        distanceKm: notice.distanceKm,
+        estimatedFare: notice.newFare,
+        durationMinutes: notice.durationMinutes,
+        service: notice.service,
+        pickupName: notice.pickup,
+        destinationName: notice.destination,
+      );
+    }
+    notifyListeners();
+  }
+
+  FareEstimateChange? changeServiceForEstimate(String service) {
+    final prevFare = _activeFareNotice?.newFare ?? _currentEstimate?.estimatedFare;
+    _activeService = service;
+    if (_pickupSpot != null && _destinationSpot != null) {
+      _currentEstimate = FareEstimator.calculate(
+        pickup: _pickupSpot!,
+        destination: _destinationSpot!,
+        service: _activeService,
+      );
+      if (_activeFareNotice != null && _currentEstimate != null) {
+        _activeFareNotice = FareEstimateNotice(
+          pickup: _currentEstimate!.pickupName,
+          destination: _currentEstimate!.destinationName,
+          service: _currentEstimate!.service,
+          distanceKm: _currentEstimate!.distanceKm,
+          durationMinutes: _currentEstimate!.durationMinutes,
+          oldFare: prevFare,
+          newFare: _currentEstimate!.estimatedFare,
+        );
+      }
+    }
+    notifyListeners();
+    if (prevFare != null &&
+        _currentEstimate != null &&
+        prevFare != _currentEstimate!.estimatedFare) {
+      return FareEstimateChange(
+        previousFare: prevFare,
+        current: _currentEstimate!,
+      );
+    }
+    return null;
+  }
 
   void clearFareAlert() {
     if (_fareAlertMessage == null) return;
@@ -154,7 +214,6 @@ class CampusSpotProvider extends ChangeNotifier {
     return null;
   }
 
-  /// Menerapkan payload Custom data dari notifikasi FCM Firebase Console ke state Modul 2.
   void applyNotificationPayload(Map<String, dynamic> data) {
     final rawSpotKey = (data['spotId'] ?? data['itemId'])?.toString().trim();
     if (rawSpotKey != null && rawSpotKey.isNotEmpty) {
@@ -197,6 +256,9 @@ class CampusSpotProvider extends ChangeNotifier {
 
     final oldFareNum = int.tryParse(data['oldFare']?.toString().trim() ?? '');
     final newFareNum = int.tryParse(data['newFare']?.toString().trim() ?? '');
+    final distanceNum = double.tryParse(
+      (data['distanceKm']?.toString().trim() ?? '').replaceAll(',', '.'),
+    );
     final rawBody = data['body']?.toString().trim();
 
     if (oldFareNum != null && newFareNum != null) {
@@ -207,6 +269,50 @@ class CampusSpotProvider extends ChangeNotifier {
           'Estimasi tarif diperbarui menjadi ${FareEstimator.formatRupiah(newFareNum)}.';
     } else if (rawBody != null && rawBody.isNotEmpty) {
       _fareAlertMessage = rawBody;
+    }
+
+    final parsedBodyNotice =
+        rawBody != null ? FareEstimateNotice.parseFromBody(rawBody) : null;
+    if (rawPickup != null &&
+        rawPickup.isNotEmpty &&
+        rawDestination != null &&
+        rawDestination.isNotEmpty) {
+      final est = _currentEstimate;
+      final effectiveDistance = distanceNum ?? est?.distanceKm ?? 1.2;
+      final effectiveFare = newFareNum ?? est?.estimatedFare ?? 8000;
+      _activeFareNotice = FareEstimateNotice(
+        pickup: rawPickup,
+        destination: rawDestination,
+        service: _activeService,
+        distanceKm: effectiveDistance,
+        durationMinutes: est?.durationMinutes ??
+            (effectiveDistance * 4).ceil().clamp(3, 45),
+        oldFare: oldFareNum,
+        newFare: effectiveFare,
+      );
+    } else if (parsedBodyNotice != null) {
+      setFareNotice(parsedBodyNotice);
+      return;
+    } else if (_currentEstimate != null) {
+      _activeFareNotice = FareEstimateNotice(
+        pickup: _currentEstimate!.pickupName,
+        destination: _currentEstimate!.destinationName,
+        service: _currentEstimate!.service,
+        distanceKm: _currentEstimate!.distanceKm,
+        durationMinutes: _currentEstimate!.durationMinutes,
+        oldFare: oldFareNum,
+        newFare: newFareNum ?? _currentEstimate!.estimatedFare,
+      );
+    } else if (newFareNum != null) {
+      _activeFareNotice = FareEstimateNotice(
+        pickup: _pickupSpot?.name ?? 'Lokasi Jemput',
+        destination: _destinationSpot?.name ?? 'Lokasi Tujuan',
+        service: _activeService,
+        distanceKm: distanceNum ?? 1.2,
+        durationMinutes: ((distanceNum ?? 1.2) * 4).ceil().clamp(3, 45),
+        oldFare: oldFareNum,
+        newFare: newFareNum,
+      );
     }
 
     notifyListeners();
@@ -250,7 +356,6 @@ class CampusSpotProvider extends ChangeNotifier {
     }
   }
 
-  /// Mengambil daftar titik populer kampus dan pilihan terakhir dari MySQL.
   Future<void> loadSpots() async {
     if (!enableApi) return;
     _isLoading = true;
@@ -288,14 +393,12 @@ class CampusSpotProvider extends ChangeNotifier {
         _recalculateEstimate(trackChange: false);
       }
     } catch (_) {
-      // Tetap gunakan data bawaan jika server tidak terjangkau.
     } finally {
       _isLoading = false;
       notifyListeners();
     }
   }
 
-  /// Menerapkan kategori aktif dan kata kunci pencarian sekaligus.
   List<CampusSpot> get filteredSpots {
     final normalizedQuery = _query.trim().toLowerCase();
     return List<CampusSpot>.unmodifiable(
@@ -311,7 +414,6 @@ class CampusSpotProvider extends ChangeNotifier {
     );
   }
 
-  /// Mengelompokkan hasil filter sesuai urutan grup yang konsisten.
   Map<SpotCategory, List<CampusSpot>> get groupedSpots {
     final filtered = filteredSpots;
     final grouped = <SpotCategory, List<CampusSpot>>{};
@@ -355,7 +457,6 @@ class CampusSpotProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Memilih atau membatalkan pilihan titik (toggle jika mengetuk item yang sama).
   void selectSpot(CampusSpot spot) {
     if (_selectedSpot?.id == spot.id) {
       _selectedSpot = null;
@@ -365,7 +466,6 @@ class CampusSpotProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Menyimpan titik terpilih sebagai Lokasi Jemput atau Tujuan ke state dan MySQL.
   LocationSelectionResult? confirmRole(SpotRole role) {
     final spot = _selectedSpot;
     if (spot == null) return null;
@@ -383,7 +483,6 @@ class CampusSpotProvider extends ChangeNotifier {
     return LocationSelectionResult(spot: spot, role: role);
   }
 
-  /// Menyimpan lokasi kustom dari GPS atau pin Maps sebagai Lokasi Jemput atau Tujuan (FR-05).
   LocationSelectionResult confirmCustomLocation({
     required String name,
     required SpotRole role,
@@ -440,11 +539,9 @@ class CampusSpotProvider extends ChangeNotifier {
           )
           .timeout(_timeout);
     } catch (_) {
-      // Abaikan jika offline.
     }
   }
 
-  /// Mengatur ulang filter & pilihan saat membuka ulang layar tanpa menghapus hasil tersimpan.
   void resetBrowsingState() {
     _query = '';
     _activeCategory = null;

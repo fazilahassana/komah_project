@@ -3,7 +3,6 @@ import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 
-/// Titik rute Jemput (oranye) dan Tujuan (ungu) yang dipakai di layar 16, 17, 18.
 class RoutePoints extends StatelessWidget {
   const RoutePoints({
     super.key,

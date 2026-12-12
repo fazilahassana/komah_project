@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'app_colors.dart';
 
-/// Token tipografi KOMAH menggunakan font Poppins.
 class AppTextStyles {
   AppTextStyles._();
 
@@ -184,7 +183,6 @@ class AppTextStyles {
         color: AppColors.textMuted,
       );
 
-  // Order Tracking & Notifikasi
   static TextStyle get headerTitleCompact => GoogleFonts.poppins(
         fontSize: 16.0,
         fontWeight: FontWeight.w700,
@@ -305,7 +303,6 @@ class AppTextStyles {
         color: AppColors.textTitle,
       );
 
-  // Titik Populer Kampus
   static TextStyle get buttonDisabled => GoogleFonts.poppins(
         fontSize: 14.5,
         fontWeight: FontWeight.w700,

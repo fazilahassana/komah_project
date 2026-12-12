@@ -11,7 +11,6 @@ import 'package:komah_project/features/order_tracking/widgets/order_summary_card
 import 'package:komah_project/features/order_tracking/widgets/trip_stats_row.dart';
 import 'package:provider/provider.dart';
 
-/// Layar 18 - Pesanan Selesai dengan ringkasan perjalanan dan tombol Bayar Sekarang.
 class OrderCompletedScreen extends StatelessWidget {
   const OrderCompletedScreen({super.key});
 

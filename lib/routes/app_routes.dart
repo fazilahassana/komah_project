@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:komah_project/features/campus_spots/models/campus_spot.dart';
+import 'package:komah_project/features/campus_spots/models/fare_estimate.dart';
 import 'package:komah_project/features/campus_spots/screens/campus_spot_screen.dart';
+import 'package:komah_project/features/campus_spots/screens/fare_estimate_screen.dart';
 import 'package:komah_project/features/driver_selection/screens/driver_selection_screen.dart';
 import 'package:komah_project/features/favorite_address/screens/address_form_screen.dart';
 import 'package:komah_project/features/favorite_address/screens/address_saved_screen.dart';
@@ -40,7 +42,6 @@ class AppRoutes {
   static const String register = '/register';
   static const String home = '/home';
 
-  // ── Modul 1: Pemesanan ──
   static const String selectService = '/select-service';
   static const String orderForm = '/order-form';
   static const String orderEdit = '/order-edit';
@@ -52,7 +53,6 @@ class AppRoutes {
   static const String orderCancel = '/order-cancel';
   static const String driverSelection = DriverSelectionScreen.routeName;
 
-  // ── Alamat Favorit, Order Tracking, & Titik Populer Kampus ──
   static const String favoriteAddresses = FavoriteAddressListScreen.routeName;
   static const String addressForm = AddressFormScreen.routeName;
   static const String savingAddress = SavingAddressScreen.routeName;
@@ -64,8 +64,8 @@ class AppRoutes {
   static const String orderHistory = OrderHistoryScreen.routeName;
   static const String orderCompleted = OrderCompletedScreen.routeName;
   static const String campusSpots = CampusSpotScreen.routeName;
+  static const String fareEstimate = FareEstimateScreen.routeName;
 
-  // ── Rute legacy (dipertahankan agar layar lama tetap kompilasi) ──
   static const String detail = '/detail';
   static const String catatanForm = '/catatan-form';
   static const String alamat = '/alamat';
@@ -82,7 +82,6 @@ class AppRoutes {
         home: (_) => const HomePage(),
       };
 
-  // [NAVIGATION] Route yang membawa data lewat arguments.
   static Route<dynamic>? onGenerateRoute(RouteSettings settings) {
     switch (settings.name) {
       case selectService:
@@ -92,11 +91,9 @@ class AppRoutes {
         );
 
       case register:
-        // Mengembalikan String (email/HP) ke Login setelah berhasil daftar.
         return _page<String>(const RegisterPage(), settings);
         
       case orderForm:
-        // String = layanan (form baru). Order = form terisi (Ubah / Pesan Lagi).
         final args = settings.arguments;
         return _page<void>(
           OrderFormPage(
@@ -107,7 +104,6 @@ class AppRoutes {
         );
 
       case orderEdit:
-        // Mode ubah (FR-02): mengembalikan Order hasil edit.
         final order = settings.arguments as Order;
         return _page<Order>(
           OrderFormPage(
@@ -145,7 +141,6 @@ class AppRoutes {
         return _page<Order>(
             DriverSelectionScreen(order: settings.arguments as Order), settings);
 
-      // ── Fitur Alamat Favorit ──
       case favoriteAddresses:
         return _page<void>(const FavoriteAddressListScreen(), settings);
       case addressForm:
@@ -159,7 +154,6 @@ class AppRoutes {
       case mapPicker:
         return _page<Object?>(const MapPickerScreen(), settings);
 
-      // ── Fitur Order Tracking & Notifikasi ──
       case notifications:
         return _page<void>(const NotificationScreen(), settings);
       case orderTracking:
@@ -169,11 +163,18 @@ class AppRoutes {
       case orderCompleted:
         return _page<void>(const OrderCompletedScreen(), settings);
 
-      // ── Fitur Titik Populer Kampus ──
       case campusSpots:
         return _page<LocationSelectionResult?>(const CampusSpotScreen(), settings);
 
-      // ── Rute legacy (diarahkan ke layar desain terbaru) ──
+      case fareEstimate:
+        final args = settings.arguments;
+        return _page<void>(
+          FareEstimateScreen(
+            initialNotice: args is FareEstimateNotice ? args : null,
+          ),
+          settings,
+        );
+
       case detail:
         final args = settings.arguments;
         if (args is Item) {

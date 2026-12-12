@@ -3,7 +3,6 @@ import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 
-/// Ilustrasi sukses penyimpanan alamat dengan lingkaran peach, pin, dan badge centang.
 class SuccessState extends StatelessWidget {
   const SuccessState({
     super.key,

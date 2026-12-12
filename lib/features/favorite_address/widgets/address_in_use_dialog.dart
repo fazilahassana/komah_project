@@ -4,7 +4,6 @@ import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 import 'package:komah_project/core/widgets/soft_button.dart';
 
-/// Dialog informasi saat alamat sedang dipakai pesanan berjalan (25g).
 class AddressInUseDialog extends StatelessWidget {
   const AddressInUseDialog({
     super.key,

@@ -1,4 +1,3 @@
-/// Model data alamat favorit pada fitur KOMAH.
 class FavoriteAddress {
   const FavoriteAddress({
     required this.id,

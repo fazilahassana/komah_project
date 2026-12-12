@@ -5,7 +5,6 @@ import 'package:komah_project/features/favorite_address/screens/address_saved_sc
 import 'package:komah_project/features/favorite_address/widgets/loading_state.dart';
 import 'package:provider/provider.dart';
 
-/// Layar 25c - Proses Menyimpan Alamat.
 class SavingAddressScreen extends StatefulWidget {
   const SavingAddressScreen({super.key});
 

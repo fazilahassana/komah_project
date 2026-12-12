@@ -3,7 +3,6 @@ import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 
-/// Tampilan kosong dengan lingkaran peach, ikon ungu, judul, dan deskripsi.
 class EmptyState extends StatelessWidget {
   const EmptyState({
     super.key,

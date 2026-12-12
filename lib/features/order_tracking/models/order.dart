@@ -1,10 +1,8 @@
 import 'app_notification.dart';
 import 'driver.dart';
 
-/// Status pesanan KOMAH.
 enum OrderStatus { inProgress, completed }
 
-/// Model pesanan perjalanan/pengiriman KOMAH.
 class Order {
   const Order({
     required this.id,
@@ -85,11 +83,9 @@ class Order {
   }
 }
 
-/// Kumpulan data dummy in-memory untuk fitur Order Tracking & Notifikasi.
 class OrderTrackingDummyData {
   OrderTrackingDummyData._();
 
-  /// Ubah ke true untuk menguji state kosong pada layar 15 dan 17.
   static bool showEmpty = false;
 
   static const Driver defaultDriver = Driver(
@@ -128,16 +124,6 @@ class OrderTrackingDummyData {
       ];
 
   static List<AppNotification> notifications() => const [
-        AppNotification(
-          id: 'notif-m2-fare',
-          title: 'Estimasi tarif berubah',
-          body:
-              'Rute Fakultas Teknologi Informasi → Perpustakaan Pusat (1,5 km): estimasi tarif berubah dari Rp8.000 menjadi Rp10.000.',
-          timeLabel: 'Baru saja',
-          type: NotificationType.fareEstimateChanged,
-          orderId: '',
-          sourceModule: 'modul_2',
-        ),
         AppNotification(
           id: 'notif-1',
           title: 'Driver menuju lokasi jemput',

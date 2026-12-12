@@ -3,7 +3,6 @@ import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 
-/// Indikator progres 2 langkah pada header (mis. "1 dari 2", "2 dari 2").
 class StepProgressBar extends StatelessWidget {
   const StepProgressBar({
     super.key,

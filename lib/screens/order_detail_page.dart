@@ -15,11 +15,9 @@ import '../widgets/order_summary.dart';
 import '../widgets/primary_button.dart';
 import '../widgets/status_badge.dart';
 
-// [STATE] StatefulWidget: pesanan berubah setelah diubah/dibatalkan/dimajukan.
 class OrderDetailPage extends StatefulWidget {
   const OrderDetailPage({super.key, required this.order});
 
-  // [NAVIGATION] Order diterima lewat arguments.
   final Order order;
 
   @override
@@ -38,16 +36,14 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       ));
   }
 
-  // [INPUT/EVENT] Ubah pesanan (FR-02): kirim Order, terima Order hasil edit.
   Future<void> _edit() async {
     final r = await Navigator.pushNamed<Order>(context, AppRoutes.orderEdit,
         arguments: _order);
     if (!mounted || r == null) return;
-    setState(() => _order = r); // [STATE]
+    setState(() => _order = r);
     _snack('Pesanan berhasil diubah.');
   }
 
-  // [INPUT/EVENT] Batalkan pesanan (FR-03).
   Future<void> _cancel() async {
     final r = await Navigator.pushNamed<Order>(context, AppRoutes.orderCancel,
         arguments: _order);
@@ -56,7 +52,19 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     _snack('Pesanan berhasil dibatalkan.');
   }
 
-  // [INPUT/EVENT] Simulasi driver (FR-04): majukan status.
+  Future<void> _pickDriver() async {
+    final r = await Navigator.pushNamed<Order>(
+      context,
+      AppRoutes.driverSelection,
+      arguments: _order,
+    );
+    if (!mounted || r == null) return;
+    setState(() => _order = r);
+    if (r.progress == OrderProgress.cancelled) {
+      _snack('Pesanan berhasil dibatalkan.');
+    }
+  }
+
   Future<void> _advance() async {
     try {
       final next = await OrderRepository().advanceStatus(_order.id!);
@@ -149,7 +157,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ── Status ──
           _card(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -166,7 +173,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
           ),
           const SizedBox(height: 14),
 
-          // ── Timeline status (FR-04) / info batal ──
           _card(
             child: o.progress == OrderProgress.cancelled
                 ? Column(
@@ -200,7 +206,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
             ),
           const SizedBox(height: 6),
 
-          // ── Rincian ──
           RouteCard(order: o),
           const SizedBox(height: 8),
           SummaryRow(label: 'Layanan', value: o.service),
@@ -211,7 +216,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
           const SizedBox(height: 10),
           CostBreakdown(order: o),
 
-          // [VALIDATION] Penjelasan jika pesanan tidak bisa diubah.
           if (!o.canEdit && active) ...[
             const SizedBox(height: 14),
             const InfoBanner(
@@ -224,6 +228,14 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       bottom: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (o.progress == OrderProgress.waiting) ...[
+            PrimaryButton(
+              text: 'Pilih Driver',
+              icon: Icons.person_search_rounded,
+              onPressed: _pickDriver,
+            ),
+            const SizedBox(height: 10),
+          ],
           if (o.canEdit || o.canCancel)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
@@ -282,11 +294,18 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
               ),
             ),
           ] else if (active)
-            PrimaryButton(
-              text: 'Hubungi Driver / Chat',
-              icon: Icons.chat_bubble_outline,
-              // Modul chat dikerjakan terpisah.
+            OutlinedButton.icon(
               onPressed: () => _snack('Fitur chat dikerjakan modul lain.'),
+              icon: const Icon(Icons.chat_bubble_outline, size: 18),
+              label: const Text('Hubungi Driver / Chat'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(double.infinity, 48),
+                foregroundColor: AppColors.purple,
+                side: const BorderSide(color: AppColors.purple),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
+              ),
             )
           else if (o.progress == OrderProgress.done) ...[
             PrimaryButton(
@@ -319,7 +338,6 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
   }
 }
 
-// Timeline vertikal lima langkah status.
 class _Timeline extends StatelessWidget {
   const _Timeline({required this.progress});
   final OrderProgress progress;
