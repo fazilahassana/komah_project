@@ -24,6 +24,10 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>KOMah memerlukan akses kamera untuk mengambil bukti pembayaran.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>KOMah memerlukan akses galeri untuk memilih bukti pembayaran.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

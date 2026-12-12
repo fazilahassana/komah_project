@@ -9,9 +9,11 @@ import 'package:komah_project/features/driver_selection/providers/driver_provide
 import 'package:komah_project/features/favorite_address/providers/favorite_address_provider.dart';
 import 'package:komah_project/features/order_tracking/providers/notification_provider.dart';
 import 'package:komah_project/features/order_tracking/providers/order_provider.dart';
+import 'package:komah_project/features/payment/providers/payment_provider.dart';
 import 'package:provider/provider.dart';
 import 'firebase_options.dart';
 import 'routes/app_routes.dart';
+import 'services/payment_notification_service.dart';
 import 'services/notification_service.dart';
 import 'theme/app_colors.dart';
 
@@ -25,16 +27,19 @@ final CampusSpotProvider _campusSpotProvider = CampusSpotProvider();
 final NotificationService notificationService = NotificationService(
   navigatorKey,
   onMessageReceived: (message) {
-    final title = message.notification?.title ??
+    final title =
+        message.notification?.title ??
         (message.data['title'] as String?) ??
         'Notifikasi baru KOMAH';
-    final body = message.notification?.body ??
+    final body =
+        message.notification?.body ??
         (message.data['body'] as String?) ??
         'Ada pembaruan untuk pesanan kamu.';
-    final typeRaw = (message.data['type'] as String?) ?? 'driverHeadingToPickup';
+    final typeRaw =
+        (message.data['type'] as String?) ?? 'driverHeadingToPickup';
     final orderId =
         ((message.data['orderId'] ?? message.data['itemId']) as String?) ??
-            (typeRaw == 'fareEstimateChanged' ? '' : '#KM-02418');
+        (typeRaw == 'fareEstimateChanged' ? '' : '#KM-02418');
     final sourceModule =
         (message.data['modul_asal'] ?? message.data['sourceModule']) as String?;
     _notificationProvider.addIncomingNotification(
@@ -47,11 +52,13 @@ final NotificationService notificationService = NotificationService(
     );
   },
   onOrderSelected: (orderId) => _orderProvider.selectOrder(orderId),
-  onCampusSpotPayload: (data) => _campusSpotProvider.applyNotificationPayload(data),
+  onCampusSpotPayload:
+      (data) => _campusSpotProvider.applyNotificationPayload(data),
 );
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await PaymentNotificationService.instance.initialize();
 
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
     try {
@@ -71,6 +78,7 @@ Future<void> main() async {
         ChangeNotifierProvider(create: (_) => FavoriteAddressProvider()),
         ChangeNotifierProvider.value(value: _notificationProvider),
         ChangeNotifierProvider.value(value: _orderProvider),
+        ChangeNotifierProvider(create: (_) => PaymentProvider()),
         ChangeNotifierProvider.value(value: _campusSpotProvider),
         ChangeNotifierProvider(create: (_) => DriverProvider()),
         ChangeNotifierProvider(create: (_) => AddressRepository()..load()),

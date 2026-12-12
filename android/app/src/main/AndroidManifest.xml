@@ -45,6 +45,7 @@ android:resource="@android:color/holo_green_dark" />
 android:name="com.google.firebase.messaging.default_notification_channel_id"
 android:value="komah_high_importance_channel" />
     </application>
+    <uses-permission android:name="android.permission.CAMERA"/>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and
          https://developer.android.com/reference/android/content/Intent#ACTION_PROCESS_TEXT.

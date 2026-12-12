@@ -14,6 +14,14 @@ import 'package:komah_project/features/order_tracking/screens/notification_scree
 import 'package:komah_project/features/order_tracking/screens/order_completed_screen.dart';
 import 'package:komah_project/features/order_tracking/screens/order_history_screen.dart';
 import 'package:komah_project/features/order_tracking/screens/order_tracking_screen.dart';
+import 'package:komah_project/features/payment/screens/payment_cash_screen.dart';
+import 'package:komah_project/features/payment/screens/payment_method_screen.dart';
+import 'package:komah_project/features/payment/screens/payment_qris_screen.dart';
+import 'package:komah_project/features/payment/screens/payment_success_screen.dart';
+import 'package:komah_project/features/payment/screens/payment_verification_screen.dart';
+import 'package:komah_project/features/payment/screens/preview_proof_screen.dart';
+import 'package:komah_project/features/payment/screens/upload_proof_screen.dart';
+import 'package:komah_project/features/payment/models/payment_data.dart';
 import '../models/item.dart';
 import '../models/order.dart';
 import '../screens/catatan_form_screen.dart';
@@ -66,6 +74,16 @@ class AppRoutes {
   static const String campusSpots = CampusSpotScreen.routeName;
   static const String fareEstimate = FareEstimateScreen.routeName;
 
+  // ── Pembayaran ──
+  static const String paymentMethod = '/payment-method';
+  static const String paymentQris = '/payment-qris';
+  static const String paymentCash = '/payment-cash';
+  static const String uploadProof = '/payment-upload-proof';
+  static const String previewProof = '/payment-preview-proof';
+  static const String paymentVerification = '/payment-verification';
+  static const String paymentSuccess = '/payment-success';
+
+  // ── Rute legacy (dipertahankan agar layar lama tetap kompilasi) ──
   static const String detail = '/detail';
   static const String catatanForm = '/catatan-form';
   static const String alamat = '/alamat';
@@ -76,11 +94,11 @@ class AppRoutes {
   static const String alamatMenghapus = '/alamat/menghapus';
 
   static Map<String, WidgetBuilder> get routes => {
-        splash: (_) => const SplashPage(),
-        onboarding: (_) => const OnboardingPage(),
-        login: (_) => const LoginPage(),
-        home: (_) => const HomePage(),
-      };
+    splash: (_) => const SplashPage(),
+    onboarding: (_) => const OnboardingPage(),
+    login: (_) => const LoginPage(),
+    home: (_) => const HomePage(),
+  };
 
   static Route<dynamic>? onGenerateRoute(RouteSettings settings) {
     switch (settings.name) {
@@ -92,7 +110,7 @@ class AppRoutes {
 
       case register:
         return _page<String>(const RegisterPage(), settings);
-        
+
       case orderForm:
         final args = settings.arguments;
         return _page<void>(
@@ -116,30 +134,42 @@ class AppRoutes {
 
       case orderConfirmation:
         return _page<void>(
-            OrderConfirmationPage(order: settings.arguments as Order), settings);
+          OrderConfirmationPage(order: settings.arguments as Order),
+          settings,
+        );
 
       case processing:
         return _page<void>(
-            ProcessingPage(order: settings.arguments as Order), settings);
+          ProcessingPage(order: settings.arguments as Order),
+          settings,
+        );
 
       case orderSuccess:
         return _page<void>(
-            OrderSuccessPage(order: settings.arguments as Order), settings);
+          OrderSuccessPage(order: settings.arguments as Order),
+          settings,
+        );
 
       case orders:
         return _page<void>(const OrdersPage(), settings);
 
       case orderDetail:
         return _page<void>(
-            OrderDetailPage(order: settings.arguments as Order), settings);
+          OrderDetailPage(order: settings.arguments as Order),
+          settings,
+        );
 
       case orderCancel:
         return _page<Order>(
-            OrderCancelPage(order: settings.arguments as Order), settings);
+          OrderCancelPage(order: settings.arguments as Order),
+          settings,
+        );
 
       case driverSelection:
         return _page<Order>(
-            DriverSelectionScreen(order: settings.arguments as Order), settings);
+          DriverSelectionScreen(order: settings.arguments as Order),
+          settings,
+        );
 
       case favoriteAddresses:
         return _page<void>(const FavoriteAddressListScreen(), settings);
@@ -164,7 +194,61 @@ class AppRoutes {
         return _page<void>(const OrderCompletedScreen(), settings);
 
       case campusSpots:
-        return _page<LocationSelectionResult?>(const CampusSpotScreen(), settings);
+        return _page<LocationSelectionResult?>(
+          const CampusSpotScreen(),
+          settings,
+        );
+
+      // ── Fitur Pembayaran ──
+      case paymentMethod:
+        return _page<void>(
+          PaymentMethodScreen(
+            order: PaymentOrder.fromArgument(settings.arguments),
+          ),
+          settings,
+        );
+      case paymentQris:
+        return _page<void>(
+          PaymentQrisScreen(
+            order: PaymentOrder.fromArgument(settings.arguments),
+          ),
+          settings,
+        );
+      case paymentCash:
+        return _page<void>(
+          PaymentCashScreen(
+            order: PaymentOrder.fromArgument(settings.arguments),
+          ),
+          settings,
+        );
+      case uploadProof:
+        return _page<void>(
+          UploadProofScreen(
+            order: PaymentOrder.fromArgument(settings.arguments),
+          ),
+          settings,
+        );
+      case previewProof:
+        return _page<void>(
+          PreviewProofScreen(
+            order: PaymentOrder.fromArgument(settings.arguments),
+          ),
+          settings,
+        );
+      case paymentVerification:
+        return _page<void>(
+          PaymentVerificationScreen(
+            order: PaymentOrder.fromArgument(settings.arguments),
+          ),
+          settings,
+        );
+      case paymentSuccess:
+        return _page<void>(
+          PaymentSuccessScreen(
+            order: PaymentOrder.fromArgument(settings.arguments),
+          ),
+          settings,
+        );
 
       case fareEstimate:
         final args = settings.arguments;

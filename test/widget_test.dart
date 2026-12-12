@@ -20,6 +20,7 @@ import 'package:komah_project/features/order_tracking/providers/order_provider.d
 import 'package:komah_project/features/order_tracking/screens/notification_screen.dart';
 import 'package:komah_project/features/order_tracking/screens/order_history_screen.dart';
 import 'package:komah_project/models/order.dart' as app_order;
+import 'package:komah_project/features/payment/providers/payment_provider.dart';
 import 'package:komah_project/routes/app_routes.dart';
 import 'package:komah_project/screens/order_form_page.dart';
 import 'package:komah_project/utils/location_helper.dart';
@@ -50,6 +51,7 @@ Widget _buildTestApp({
           enableApi: false,
         ),
       ),
+      ChangeNotifierProvider(create: (_) => PaymentProvider()),
       ChangeNotifierProvider(
         create: (_) => CampusSpotProvider(enableApi: false),
       ),
@@ -61,7 +63,10 @@ Widget _buildTestApp({
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       home: home ?? const FavoriteAddressListScreen(),
-      routes: AppRoutes.routes,
+      routes: {
+        for (final entry in AppRoutes.routes.entries)
+          if (entry.key != AppRoutes.splash) entry.key: entry.value,
+      },
       onGenerateRoute: AppRoutes.onGenerateRoute,
       onUnknownRoute: AppRoutes.onUnknownRoute,
     ),
@@ -348,7 +353,10 @@ void main() {
     await tester.scrollUntilVisible(find.text('Bayar Sekarang'), 100);
     await tester.tap(find.text('Bayar Sekarang'));
     await tester.pumpAndSettle();
-    expect(find.text('Fitur pembayaran belum tersedia'), findsOneWidget);
+    expect(find.text('Metode Pembayaran'), findsOneWidget);
+    expect(find.text('Pilih metode pembayaran'), findsOneWidget);
+    expect(find.text('QRIS'), findsOneWidget);
+    expect(find.text('Rp8.000'), findsOneWidget);
   });
 
   testWidgets('15 Empty - Empty notifications state renders expected copy',

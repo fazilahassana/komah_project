@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 import 'package:komah_project/core/widgets/gradient_button.dart';
@@ -9,27 +8,13 @@ import 'package:komah_project/features/order_tracking/providers/order_provider.d
 import 'package:komah_project/features/order_tracking/widgets/completed_illustration.dart';
 import 'package:komah_project/features/order_tracking/widgets/order_summary_card.dart';
 import 'package:komah_project/features/order_tracking/widgets/trip_stats_row.dart';
+import 'package:komah_project/routes/app_routes.dart';
 import 'package:provider/provider.dart';
 
 class OrderCompletedScreen extends StatelessWidget {
   const OrderCompletedScreen({super.key});
 
   static const String routeName = '/order-completed';
-
-  void _showPaymentPlaceholder(BuildContext context) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            'Fitur pembayaran belum tersedia',
-            style: AppTextStyles.buttonPrimary,
-          ),
-          backgroundColor: AppColors.textTitle,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -83,7 +68,11 @@ class OrderCompletedScreen extends StatelessWidget {
             const SizedBox(height: AppSpacing.xl),
             GradientButton(
               text: 'Bayar Sekarang',
-              onTap: () => _showPaymentPlaceholder(context),
+              onTap: () => Navigator.pushNamed(
+                context,
+                AppRoutes.paymentMethod,
+                arguments: order,
+              ),
             ),
           ],
         ),
