@@ -35,55 +35,57 @@ class AppBottomNav extends StatelessWidget {
       (Icons.chat_bubble_outline, 'Chat'),
       (Icons.person_outline, 'Profil'),
     ];
-    return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.white,
-        border: Border(top: BorderSide(color: AppColors.border)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.only(top: 8, bottom: 6),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              for (var i = 0; i < items.length; i++)
-                InkWell(
-                  onTap: () => _tap(context, i),
-                  child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(items[i].$1,
-                            size: 24,
-                            color: i == current
-                                ? AppColors.orange
-                                : AppColors.gray),
-                        const SizedBox(height: 2),
-                        Text(items[i].$2,
-                            style: AppTextStyles.detailLabel.copyWith(
-                                fontSize: 11,
+    return Material(
+      color: AppColors.white,
+      child: Container(
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: AppColors.border)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 6),
+            child: Row(
+              children: [
+                for (var i = 0; i < items.length; i++)
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => _tap(context, i),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(items[i].$1,
+                                size: 24,
                                 color: i == current
                                     ? AppColors.orange
-                                    : AppColors.gray)),
-                        const SizedBox(height: 3),
-                        Container(
-                          width: 4,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: i == current
-                                ? AppColors.orange
-                                : Colors.transparent,
-                          ),
+                                    : AppColors.gray),
+                            const SizedBox(height: 2),
+                            Text(items[i].$2,
+                                style: AppTextStyles.detailLabel.copyWith(
+                                    fontSize: 11,
+                                    color: i == current
+                                        ? AppColors.orange
+                                        : AppColors.gray)),
+                            const SizedBox(height: 3),
+                            Container(
+                              width: 4,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: i == current
+                                    ? AppColors.orange
+                                    : Colors.transparent,
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

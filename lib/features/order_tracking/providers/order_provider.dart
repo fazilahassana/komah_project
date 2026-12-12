@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import '../../../core/services/api_config.dart';
+import '../models/driver.dart';
 import '../models/order.dart';
 
 /// Filter status pada layar Riwayat Pesanan (Layar 17).
@@ -103,6 +104,41 @@ class OrderProvider extends ChangeNotifier {
       _selectedOrder = _orders[index];
       notifyListeners();
     }
+  }
+
+  /// Menyinkronkan pesanan aktif dari alur pemesanan & pilih driver ke layar pelacakan.
+  void setTrackedOrder({
+    required String id,
+    required String type,
+    required DateTime date,
+    required String pickup,
+    required String destination,
+    required bool isCompleted,
+    Driver? driver,
+    int durationMinutes = 12,
+    double distanceKm = 2.4,
+    required int totalCost,
+  }) {
+    final tracked = Order(
+      id: id,
+      type: type,
+      date: date,
+      pickup: pickup,
+      destination: destination,
+      status: isCompleted ? OrderStatus.completed : OrderStatus.inProgress,
+      driver: driver ?? OrderTrackingDummyData.defaultDriver,
+      durationMinutes: durationMinutes,
+      distanceKm: distanceKm,
+      totalCost: totalCost,
+    );
+    final index = _orders.indexWhere((o) => o.id == id);
+    if (index != -1) {
+      _orders[index] = tracked;
+    } else {
+      _orders.insert(0, tracked);
+    }
+    _selectedOrder = tracked;
+    notifyListeners();
   }
 
   /// Menyalin ID pesanan ke clipboard lalu menyalakan flag umpan balik UI.

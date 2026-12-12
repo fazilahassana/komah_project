@@ -63,7 +63,7 @@ async function initOrderTrackingTables(pool) {
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS notifications (
-      id         VARCHAR(32)  PRIMARY KEY,
+      id         VARCHAR(120) PRIMARY KEY,
       user_id    VARCHAR(100) NOT NULL DEFAULT 'all',
       title      VARCHAR(120) NOT NULL,
       body       VARCHAR(255) NOT NULL,
@@ -74,6 +74,7 @@ async function initOrderTrackingTables(pool) {
       sort_order INT          NOT NULL DEFAULT 0
     ) CHARACTER SET utf8mb4
   `);
+  await pool.query('ALTER TABLE notifications MODIFY COLUMN id VARCHAR(120) NOT NULL');
 
   const [[{ orderCnt }]] = await pool.query('SELECT COUNT(*) AS orderCnt FROM tracking_orders');
   if (orderCnt === 0) {
@@ -180,6 +181,40 @@ function registerOrderTrackingRoutes(app, getPool, wrap) {
         )
       : await pool.execute('SELECT * FROM notifications ORDER BY sort_order ASC');
     res.json(rows.map(toNotificationJson));
+  }));
+
+  // POST /notifications (menyimpan notifikasi masuk dari FCM ke daftar)
+  app.post('/notifications', wrap(async (req, res) => {
+    const pool = getPool();
+    const rawId = str(req.body.id) || `fcm-${Date.now()}`;
+    const id = rawId.slice(0, 120);
+    const userId = str(req.body.userId) || 'all';
+    const title = str(req.body.title) || 'Notifikasi baru KOMAH';
+    const body = str(req.body.body) || '';
+    const timeLabel = str(req.body.timeLabel) || 'Baru saja';
+    const type = str(req.body.type) || 'driverHeadingToPickup';
+    const orderId = str(req.body.orderId) || '#KM-02418';
+
+    const [[{ minOrder }]] = await pool.execute(
+      'SELECT COALESCE(MIN(sort_order), 0) AS minOrder FROM notifications'
+    );
+    const sortOrder = Number(minOrder) - 1;
+
+    await pool.execute(
+      `INSERT INTO notifications
+        (id, user_id, title, body, time_label, type, order_id, is_read, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
+       ON DUPLICATE KEY UPDATE
+        title = VALUES(title),
+        body = VALUES(body),
+        time_label = VALUES(time_label),
+        type = VALUES(type),
+        order_id = VALUES(order_id)`,
+      [id, userId, title, body, timeLabel, type, orderId, sortOrder]
+    );
+
+    const [rows] = await pool.execute('SELECT * FROM notifications WHERE id = ?', [id]);
+    res.status(201).json(toNotificationJson(rows[0]));
   }));
 
   // PATCH /notifications/:id/read

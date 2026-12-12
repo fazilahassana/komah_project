@@ -7,6 +7,8 @@ import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
+import '../core/services/api_config.dart';
+
 /// Status hasil pengambilan lokasi.
 enum LocationStatus { ok, serviceDisabled, denied, deniedForever, error }
 
@@ -84,18 +86,12 @@ class LocationHelper {
     return (lat - 37.4219983).abs() < 0.05 && (lng + 122.084).abs() < 0.05;
   }
 
-  /// Mendeteksi lokasi terkini perangkat via GPS, atau geolokasi IP bila GPS mengembalikan stub emulator/AS.
+  /// Mendeteksi lokasi terkini perangkat via GPS, lokasi Wi-Fi perangkat host, lalu IP sebagai cadangan.
   static Future<LocationResult> getCurrentPosition() async {
     try {
       if (!kIsWeb && !await Geolocator.isLocationServiceEnabled()) {
-        final ipPos = await _getIpLocation();
-        if (ipPos != null) {
-          return LocationResult(
-            LocationStatus.ok,
-            position: ipPos,
-            isApproximate: true,
-          );
-        }
+        final fallback = await _fallbackDeviceLocation();
+        if (fallback != null) return fallback;
         return const LocationResult(LocationStatus.serviceDisabled);
       }
 
@@ -134,27 +130,60 @@ class LocationHelper {
       }
 
       // Emulator Android default mengembalikan Mountain View (AS) atau GPS gagal:
-      // deteksi lokasi asli perangkat dari jaringan (IP geolokasi).
-      final ipPos = await _getIpLocation();
-      if (ipPos != null) {
-        return LocationResult(
-          LocationStatus.ok,
-          position: ipPos,
-          isApproximate: true,
-        );
-      }
+      // utamakan lokasi Wi-Fi perangkat host (Padang/Sumbar), baru fallback IP ISP.
+      final fallback = await _fallbackDeviceLocation();
+      if (fallback != null) return fallback;
       return const LocationResult(LocationStatus.error);
     } catch (_) {
-      final ipPos = await _getIpLocation();
-      if (ipPos != null) {
-        return LocationResult(
-          LocationStatus.ok,
-          position: ipPos,
-          isApproximate: true,
-        );
-      }
+      final fallback = await _fallbackDeviceLocation();
+      if (fallback != null) return fallback;
       return const LocationResult(LocationStatus.error);
     }
+  }
+
+  static Future<LocationResult?> _fallbackDeviceLocation() async {
+    if (!kIsWeb) {
+      final hostPos = await _getHostLocation();
+      if (hostPos != null) {
+        return LocationResult(
+          LocationStatus.ok,
+          position: hostPos,
+          isApproximate: false,
+        );
+      }
+    }
+    final ipPos = await _getIpLocation();
+    if (ipPos != null) {
+      return LocationResult(
+        LocationStatus.ok,
+        position: ipPos,
+        isApproximate: true,
+      );
+    }
+    return null;
+  }
+
+  static Future<LatLng?> _getHostLocation() async {
+    try {
+      final res = await http
+          .get(Uri.parse('${ApiConfig.baseUrl}/host-location'))
+          .timeout(const Duration(seconds: 6));
+      if (res.statusCode != 200) return null;
+      final data = jsonDecode(res.body);
+      if (data is! Map<String, dynamic>) return null;
+      final lat = data['latitude'];
+      final lng = data['longitude'];
+      if (lat is num && lng is num) {
+        final latD = lat.toDouble();
+        final lngD = lng.toDouble();
+        if (!isDefaultEmulatorLocation(latD, lngD)) {
+          return LatLng(latD, lngD);
+        }
+      }
+    } catch (_) {
+      // Abaikan jika backend host tidak aktif; lanjut ke cadangan IP.
+    }
+    return null;
   }
 
   static Future<LatLng?> _getIpLocation() async {

@@ -33,20 +33,24 @@ class AppNotification {
       title: (json['title'] as String?) ?? '',
       body: (json['body'] as String?) ?? '',
       timeLabel: (json['timeLabel'] as String?) ?? '',
-      type: _parseType((json['type'] as String?) ?? ''),
+      type: parseType((json['type'] as String?) ?? ''),
       orderId: (json['orderId'] as String?) ?? '',
       isRead: json['isRead'] == true || json['isRead'] == 1,
     );
   }
 
-  static NotificationType _parseType(String raw) {
+  static NotificationType parseType(String raw) {
     switch (raw) {
       case 'tripStarted':
         return NotificationType.tripStarted;
       case 'driverArrived':
         return NotificationType.driverArrived;
       case 'orderCompleted':
+      case 'order_completed':
+      case 'completed':
         return NotificationType.orderCompleted;
+      case 'orderCreated':
+        return NotificationType.orderCreated;
       case 'driverHeadingToPickup':
       case 'driverOnTheWay':
       default:

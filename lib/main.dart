@@ -1,3 +1,6 @@
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:komah_project/data/address_repository.dart';
@@ -7,16 +10,62 @@ import 'package:komah_project/features/favorite_address/providers/favorite_addre
 import 'package:komah_project/features/order_tracking/providers/notification_provider.dart';
 import 'package:komah_project/features/order_tracking/providers/order_provider.dart';
 import 'package:provider/provider.dart';
+import 'firebase_options.dart';
 import 'routes/app_routes.dart';
+import 'services/notification_service.dart';
 import 'theme/app_colors.dart';
 
-void main() {
+/// Kunci navigator global untuk berpindah layar saat notifikasi FCM ditekan.
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+
+final NotificationProvider _notificationProvider = NotificationProvider();
+final OrderProvider _orderProvider = OrderProvider();
+
+final NotificationService notificationService = NotificationService(
+  navigatorKey,
+  onMessageReceived: (message) {
+    final title = message.notification?.title ??
+        (message.data['title'] as String?) ??
+        'Notifikasi baru KOMAH';
+    final body = message.notification?.body ??
+        (message.data['body'] as String?) ??
+        'Ada pembaruan untuk pesanan kamu.';
+    final typeRaw = (message.data['type'] as String?) ?? 'driverHeadingToPickup';
+    final orderId =
+        ((message.data['orderId'] ?? message.data['itemId']) as String?) ??
+            '#KM-02418';
+    _notificationProvider.addIncomingNotification(
+      id: message.messageId ?? 'fcm-${DateTime.now().millisecondsSinceEpoch}',
+      title: title,
+      body: body,
+      typeRaw: typeRaw,
+      orderId: orderId,
+    );
+  },
+  onOrderSelected: (orderId) => _orderProvider.selectOrder(orderId),
+);
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    try {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+      FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+      await notificationService.init();
+    } catch (e) {
+      debugPrint('Firebase init dilewati: $e');
+    }
+  }
+
   runApp(
     MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => FavoriteAddressProvider()),
-        ChangeNotifierProvider(create: (_) => NotificationProvider()),
-        ChangeNotifierProvider(create: (_) => OrderProvider()),
+        ChangeNotifierProvider.value(value: _notificationProvider),
+        ChangeNotifierProvider.value(value: _orderProvider),
         ChangeNotifierProvider(create: (_) => CampusSpotProvider()),
         ChangeNotifierProvider(create: (_) => DriverProvider()),
         ChangeNotifierProvider(create: (_) => AddressRepository()..load()),
@@ -35,6 +84,7 @@ class KomahApp extends StatelessWidget {
     return MaterialApp(
       title: 'KOMAH',
       debugShowCheckedModeBanner: false,
+      navigatorKey: navigatorKey,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
           seedColor: AppColors.brandPurple,

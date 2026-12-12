@@ -1,4 +1,57 @@
+const { execFile } = require('child_process');
+
 const str = (v) => (typeof v === 'string' ? v.trim() : '');
+
+let cachedHostLoc = null;
+let cachedHostLocAt = 0;
+
+// Membaca koordinat Wi-Fi / GPS asli perangkat Windows (dipakai fallback emulator).
+function readWindowsLocation() {
+  return new Promise((resolve) => {
+    if (process.platform !== 'win32') return resolve(null);
+    const now = Date.now();
+    if (cachedHostLoc && now - cachedHostLocAt < 30000) {
+      return resolve(cachedHostLoc);
+    }
+    const script =
+      'Add-Type -AssemblyName System.Device; ' +
+      '$w = New-Object System.Device.Location.GeoCoordinateWatcher; ' +
+      '$w.Start(); ' +
+      'for ($i = 0; $i -lt 15; $i++) { ' +
+      '  if ($w.Status -eq "Ready" -and -not [double]::IsNaN($w.Position.Location.Latitude)) { break }; ' +
+      '  Start-Sleep -Milliseconds 300 ' +
+      '}; ' +
+      '$l = $w.Position.Location; ' +
+      'if (-not [double]::IsNaN($l.Latitude) -and -not [double]::IsNaN($l.Longitude)) { ' +
+      '  Write-Output "$($l.Latitude)|$($l.Longitude)|$($l.HorizontalAccuracy)" ' +
+      '}; ' +
+      '$w.Stop()';
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-Command', script],
+      { timeout: 6500 },
+      (err, stdout) => {
+        if (err || !stdout) return resolve(null);
+        const parts = stdout.trim().split('|');
+        const latitude = Number(String(parts[0] || '').replace(',', '.'));
+        const longitude = Number(String(parts[1] || '').replace(',', '.'));
+        const accuracy = Number(String(parts[2] || '').replace(',', '.'));
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+          return resolve(null);
+        }
+        const loc = {
+          latitude,
+          longitude,
+          accuracy: Number.isFinite(accuracy) ? accuracy : null,
+          source: 'host_wifi_gps',
+        };
+        cachedHostLoc = loc;
+        cachedHostLocAt = Date.now();
+        resolve(loc);
+      }
+    );
+  });
+}
 
 // Baris MySQL -> JSON camelCase untuk CampusSpot.
 function toCampusSpotJson(r, extra = {}) {
@@ -263,6 +316,15 @@ function registerCampusSpotRoutes(app, getPool, wrap) {
     }
 
     res.json(await getUserSelection(pool, userId));
+  }));
+
+  // GET /host-location : lokasi Wi-Fi / GPS laptop host agar emulator mengikuti lokasi asli pengguna
+  app.get('/host-location', wrap(async (req, res) => {
+    const loc = await readWindowsLocation();
+    if (!loc) {
+      return res.status(404).json({ message: 'Lokasi host tidak tersedia.' });
+    }
+    res.json(loc);
   }));
 }
 

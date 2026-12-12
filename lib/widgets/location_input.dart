@@ -15,6 +15,7 @@ class LocationInput extends StatelessWidget {
     this.validator,
     this.enabled = true,
     this.onChanged,
+    this.suffixIcon,
     this.maxLength = 100, // ← baru
   });
 
@@ -24,6 +25,7 @@ class LocationInput extends StatelessWidget {
   final String? Function(String?)? validator;
   final bool enabled;
   final ValueChanged<String>? onChanged;
+  final Widget? suffixIcon;
   final int maxLength; // ← baru
 
   @override
@@ -44,6 +46,7 @@ class LocationInput extends StatelessWidget {
               color: isPickup ? AppColors.orange : AppColors.purple),
         ),
         prefixIconConstraints: const BoxConstraints(minWidth: 42),
+        suffixIcon: suffixIcon,
       ),
     );
   }

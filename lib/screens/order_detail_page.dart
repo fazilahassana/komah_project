@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:komah_project/features/driver_selection/providers/driver_provider.dart';
+import 'package:komah_project/features/order_tracking/models/driver.dart';
+import 'package:komah_project/features/order_tracking/providers/order_provider.dart';
+import 'package:provider/provider.dart';
 
 import '../models/order.dart';
 import '../repositories/order_repository.dart';
@@ -62,6 +66,47 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       if (!mounted) return;
       _snack(e.toString().replaceFirst('Exception: ', ''));
     }
+  }
+
+  void _openTracking({required bool completed}) {
+    Driver? trackedDriver;
+    var durationMinutes = 12;
+    var distanceKm = 2.4;
+    try {
+      final profile =
+          context.read<DriverProvider>().assignedDriverFor(_order.id);
+      if (profile != null) {
+        trackedDriver = Driver(
+          name: profile.name,
+          rating: profile.rating,
+          affiliation: profile.campus,
+          vehicle: profile.vehicle,
+          plate: profile.plate,
+        );
+        durationMinutes = profile.etaMax;
+        distanceKm = profile.distanceKm;
+      }
+    } catch (_) {}
+
+    try {
+      context.read<OrderProvider>().setTrackedOrder(
+            id: _order.orderNumber ?? '#KMH-${_order.id ?? 0}',
+            type: _order.service,
+            date: _order.createdAt ?? DateTime.now(),
+            pickup: _order.pickup,
+            destination: _order.destination,
+            isCompleted: completed,
+            driver: trackedDriver,
+            durationMinutes: durationMinutes,
+            distanceKm: distanceKm,
+            totalCost: _order.total,
+          );
+    } catch (_) {}
+
+    Navigator.pushNamed(
+      context,
+      completed ? AppRoutes.orderCompleted : AppRoutes.orderTracking,
+    );
   }
 
   String get _statusMessage {
@@ -216,14 +261,53 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
                   ),
               ]),
             ),
-          if (active)
+          if (active && o.progress != OrderProgress.waiting) ...[
+            PrimaryButton(
+              text: 'Pantau Pesanan',
+              icon: Icons.location_on_outlined,
+              onPressed: () => _openTracking(completed: false),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () => _snack('Fitur chat dikerjakan modul lain.'),
+              icon: const Icon(Icons.chat_bubble_outline, size: 18),
+              label: const Text('Hubungi Driver / Chat'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(double.infinity, 48),
+                foregroundColor: AppColors.purple,
+                side: const BorderSide(color: AppColors.purple),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
+              ),
+            ),
+          ] else if (active)
             PrimaryButton(
               text: 'Hubungi Driver / Chat',
               icon: Icons.chat_bubble_outline,
               // Modul chat dikerjakan terpisah.
               onPressed: () => _snack('Fitur chat dikerjakan modul lain.'),
             )
-          else
+          else if (o.progress == OrderProgress.done) ...[
+            PrimaryButton(
+              text: 'Ringkasan Pesanan Selesai',
+              icon: Icons.check_circle_outline,
+              onPressed: () => _openTracking(completed: true),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton(
+              onPressed: () => Navigator.pop(context),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(double.infinity, 48),
+                foregroundColor: AppColors.purple,
+                side: const BorderSide(color: AppColors.purple),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
+              ),
+              child: const Text('Kembali'),
+            ),
+          ] else
             PrimaryButton(
               text: 'Kembali',
               icon: null,

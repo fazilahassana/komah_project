@@ -69,11 +69,15 @@ class DriverProvider extends ChangeNotifier {
   ];
 
   final Set<String> _favoriteIds = {'1', '3'};
+  final Map<int, DriverProfile> _assignedDrivers = {};
   DriverLoadState _state = DriverLoadState.loading;
   List<DriverProfile> _drivers = const [];
 
   DriverLoadState get state => _state;
   List<DriverProfile> get drivers => _drivers;
+
+  DriverProfile? assignedDriverFor(int? orderId) =>
+      orderId == null ? null : _assignedDrivers[orderId];
 
   Future<void> loadDrivers() async {
     _state = DriverLoadState.loading;
@@ -116,8 +120,14 @@ class DriverProvider extends ChangeNotifier {
       throw Exception('Pesanan belum tersimpan di server.');
     }
     // Jangan memajukan status lagi kalau driver sudah ditemukan sebelumnya.
-    if (order.progress != OrderProgress.waiting) return order;
-    return OrderRepository().advanceStatus(id);
+    _assignedDrivers[id] = driver;
+    if (order.progress != OrderProgress.waiting) {
+      notifyListeners();
+      return order;
+    }
+    final updated = await OrderRepository().advanceStatus(id);
+    notifyListeners();
+    return updated;
   }
 
   bool isFavorite(String id) => _favoriteIds.contains(id);

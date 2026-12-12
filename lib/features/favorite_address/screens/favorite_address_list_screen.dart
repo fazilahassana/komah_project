@@ -21,7 +21,7 @@ import 'package:komah_project/features/favorite_address/widgets/confirm_delete_d
 import 'package:komah_project/features/favorite_address/widgets/empty_state.dart';
 import 'package:komah_project/features/favorite_address/widgets/success_banner.dart';
 import 'package:komah_project/features/order_tracking/screens/notification_screen.dart';
-import 'package:komah_project/features/order_tracking/screens/order_history_screen.dart';
+import 'package:komah_project/routes/app_routes.dart';
 import 'package:provider/provider.dart';
 
 /// Layar 25a (Daftar), 25e–25g (Menu/Dialog), 25i (Banner Hapus), dan 25j (Kosong).
@@ -163,9 +163,26 @@ class _FavoriteAddressListScreenState extends State<FavoriteAddressListScreen> {
       bottomNavigationBar: KomahBottomNav(
         onTap: (index) {
           if (index == 0) {
-            _openCampusSpots(context);
+            Navigator.pushNamedAndRemoveUntil(
+              context,
+              AppRoutes.home,
+              (route) => false,
+            );
           } else if (index == 1) {
-            Navigator.pushNamed(context, OrderHistoryScreen.routeName);
+            Navigator.pushReplacementNamed(context, AppRoutes.orders);
+          } else if (index == 2) {
+            ScaffoldMessenger.of(context)
+              ..clearSnackBars()
+              ..showSnackBar(
+                SnackBar(
+                  content: Text(
+                    'Fitur ini dikerjakan modul lain.',
+                    style: AppTextStyles.buttonPrimary,
+                  ),
+                  backgroundColor: AppColors.textTitle,
+                  behavior: SnackBarBehavior.floating,
+                ),
+              );
           }
         },
       ),

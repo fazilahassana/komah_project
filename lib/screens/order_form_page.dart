@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:komah_project/features/campus_spots/models/campus_spot.dart';
+import 'package:komah_project/features/campus_spots/models/spot_role.dart';
+import 'package:komah_project/features/campus_spots/providers/campus_spot_provider.dart';
+import 'package:provider/provider.dart';
 
 import '../data/service_catalog.dart';
 import '../models/order.dart';
@@ -95,6 +99,18 @@ class _OrderFormPageState extends State<OrderFormPage> {
             .replaceAll(RegExp(r'\.0$'), '')
             .replaceAll('.', ',');
       }
+    } else {
+      try {
+        final spotProvider = context.read<CampusSpotProvider>();
+        if (!_isFood && spotProvider.pickupSpot != null) {
+          _pickupController.text = spotProvider.pickupSpot!.name;
+        }
+        if (spotProvider.destinationSpot != null) {
+          _destinationController.text = spotProvider.destinationSpot!.name;
+        }
+      } catch (_) {
+        // Aman jika OrderFormPage dirender terpisah tanpa MultiProvider.
+      }
     }
   }
 
@@ -183,6 +199,64 @@ class _OrderFormPageState extends State<OrderFormPage> {
         behavior: SnackBarBehavior.floating,
       ));
   }
+
+  Future<void> _openCampusSpots() async {
+    FocusScope.of(context).unfocus();
+    try {
+      context.read<CampusSpotProvider>().resetBrowsingState();
+    } catch (_) {}
+
+    final result = await Navigator.pushNamed(context, AppRoutes.campusSpots);
+    if (!mounted || result is! LocationSelectionResult) return;
+
+    if (result.role == SpotRole.pickup && !_isFood) {
+      _pickupController.text = result.spot.name;
+      _snack('Lokasi jemput diisi: ${result.spot.name}');
+    } else {
+      _destinationController.text = result.spot.name;
+      _snack(
+        '${_isFood ? 'Lokasi pengantaran' : 'Tujuan'} diisi: ${result.spot.name}',
+      );
+    }
+    setState(() {});
+  }
+
+  Widget _campusSpotIconButton() => IconButton(
+        tooltip: 'Pilih dari Titik Populer / GPS / Maps',
+        onPressed: _saving ? null : _openCampusSpots,
+        icon: const Icon(Icons.explore_outlined, color: AppColors.purple),
+      );
+
+  Widget _campusSpotShortcut() => InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: _saving ? null : _openCampusSpots,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: AppColors.softPurple,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.explore_outlined,
+                  size: 18, color: AppColors.purple),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Pilih dari Titik Populer, GPS, atau Peta',
+                  style: AppTextStyles.fieldLabel.copyWith(
+                    color: AppColors.purple,
+                    fontSize: 12.5,
+                  ),
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded,
+                  size: 18, color: AppColors.purple),
+            ],
+          ),
+        ),
+      );
 
   // [INPUT/EVENT] Ambil foto dari kamera atau galeri.
   Future<void> _pickPhoto(ImageSource source) async {
@@ -382,7 +456,10 @@ class _OrderFormPageState extends State<OrderFormPage> {
                   isPickup: false,
                   validator: _validateDestination,
                   enabled: !_saving,
+                  suffixIcon: _campusSpotIconButton(),
                 ),
+                const SizedBox(height: 10),
+                _campusSpotShortcut(),
                 const SizedBox(height: 18),
                 const FieldLabel('Daftar Makanan', required: true),
                 KomahDropdown(
@@ -410,6 +487,7 @@ class _OrderFormPageState extends State<OrderFormPage> {
                   isPickup: true,
                   validator: _validatePickup,
                   enabled: !_saving,
+                  suffixIcon: _campusSpotIconButton(),
                 ),
                 const SizedBox(height: 18),
                 const FieldLabel('Tujuan', required: true),
@@ -419,7 +497,10 @@ class _OrderFormPageState extends State<OrderFormPage> {
                   isPickup: false,
                   validator: _validateDestination,
                   enabled: !_saving,
+                  suffixIcon: _campusSpotIconButton(),
                 ),
+                const SizedBox(height: 10),
+                _campusSpotShortcut(),
 
                 // ── Antar Barang ──
                 // (Antar Orang tidak punya field tambahan: 1 penumpang.)

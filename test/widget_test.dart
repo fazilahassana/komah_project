@@ -1,3 +1,4 @@
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -5,6 +6,9 @@ import 'package:komah_project/core/theme/app_theme.dart';
 import 'package:komah_project/features/campus_spots/models/campus_spot.dart';
 import 'package:komah_project/features/campus_spots/models/spot_role.dart';
 import 'package:komah_project/features/campus_spots/providers/campus_spot_provider.dart';
+import 'package:komah_project/features/driver_selection/models/driver_profile.dart';
+import 'package:komah_project/features/driver_selection/providers/driver_provider.dart';
+import 'package:komah_project/features/driver_selection/screens/driver_success_screen.dart';
 import 'package:komah_project/features/favorite_address/models/favorite_address.dart';
 import 'package:komah_project/features/favorite_address/providers/favorite_address_provider.dart';
 import 'package:komah_project/features/favorite_address/screens/favorite_address_list_screen.dart';
@@ -12,6 +16,9 @@ import 'package:komah_project/features/order_tracking/models/app_notification.da
 import 'package:komah_project/features/order_tracking/models/order.dart';
 import 'package:komah_project/features/order_tracking/providers/notification_provider.dart';
 import 'package:komah_project/features/order_tracking/providers/order_provider.dart';
+import 'package:komah_project/features/order_tracking/screens/notification_screen.dart';
+import 'package:komah_project/features/order_tracking/screens/order_history_screen.dart';
+import 'package:komah_project/models/order.dart' as app_order;
 import 'package:komah_project/routes/app_routes.dart';
 import 'package:komah_project/screens/order_form_page.dart';
 import 'package:komah_project/utils/location_helper.dart';
@@ -45,11 +52,15 @@ Widget _buildTestApp({
       ChangeNotifierProvider(
         create: (_) => CampusSpotProvider(enableApi: false),
       ),
+      ChangeNotifierProvider(
+        create: (_) => DriverProvider(),
+      ),
     ],
     child: MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       home: home ?? const FavoriteAddressListScreen(),
+      routes: AppRoutes.routes,
       onGenerateRoute: AppRoutes.onGenerateRoute,
       onUnknownRoute: AppRoutes.onUnknownRoute,
     ),
@@ -356,10 +367,7 @@ void main() {
 
   testWidgets('17 - OrderHistory filters, Detail navigation, Pesan Lagi, and Empty state',
       (WidgetTester tester) async {
-    await tester.pumpWidget(_buildTestApp());
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Pesanan'));
+    await tester.pumpWidget(_buildTestApp(home: const OrderHistoryScreen()));
     await tester.pumpAndSettle();
 
     expect(find.text('Riwayat Pesanan'), findsOneWidget);
@@ -395,9 +403,12 @@ void main() {
 
   testWidgets('17 Empty - Empty order history renders expected copy and filter tabs',
       (WidgetTester tester) async {
-    await tester.pumpWidget(_buildTestApp(initialOrders: const []));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Pesanan'));
+    await tester.pumpWidget(
+      _buildTestApp(
+        home: const OrderHistoryScreen(),
+        initialOrders: const [],
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Riwayat Pesanan'), findsOneWidget);
@@ -511,10 +522,10 @@ void main() {
       findsOneWidget,
     );
 
-    // Tunggu SnackBar selesai lalu buka lagi via tab Beranda dan pilih Tujuan
+    // Tunggu SnackBar selesai lalu buka lagi via ikon Titik Populer dan pilih Tujuan
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Beranda'));
+    await tester.tap(find.byIcon(Icons.explore_outlined));
     await tester.pumpAndSettle();
 
     await tester.enterText(
@@ -642,7 +653,7 @@ void main() {
     await tester.pumpWidget(_buildTestApp());
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Beranda'));
+    await tester.tap(find.byIcon(Icons.explore_outlined));
     await tester.pumpAndSettle();
 
     expect(find.text('Gunakan GPS'), findsOneWidget);
@@ -667,7 +678,7 @@ void main() {
     await tester.tap(find.text('Jadikan Lokasi Jemput'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Beranda'));
+    await tester.tap(find.byIcon(Icons.explore_outlined));
     await tester.pumpAndSettle();
     expect(find.text('Jemput: '), findsOneWidget);
     expect(find.text('Fakultas Teknik'), findsWidgets);
@@ -684,8 +695,12 @@ void main() {
       find.text('Pilih dari Titik Populer, GPS, atau Peta'),
       findsOneWidget,
     );
-    expect(find.text('Lengkapi data pesanan.'), findsOneWidget);
+    expect(find.text('Detail pesanan'), findsOneWidget);
 
+    await tester.ensureVisible(
+      find.text('Pilih dari Titik Populer, GPS, atau Peta'),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Pilih dari Titik Populer, GPS, atau Peta'));
     await tester.pumpAndSettle();
 
@@ -704,6 +719,10 @@ void main() {
 
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.text('Pilih dari Titik Populer, GPS, atau Peta'),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Pilih dari Titik Populer, GPS, atau Peta'));
     await tester.pumpAndSettle();
 
@@ -720,6 +739,141 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Perpustakaan Pusat'), findsWidgets);
-    expect(find.text('Data sudah lengkap, siap dilanjutkan.'), findsOneWidget);
+    expect(find.text('Tujuan diisi: Perpustakaan Pusat'), findsOneWidget);
+  });
+
+  test('FCM - NotificationProvider.addIncomingNotification prepends and deduplicates', () {
+    final provider = NotificationProvider(
+      initialItems: const <AppNotification>[],
+      enableApi: false,
+    );
+    provider.addIncomingNotification(
+      id: 'msg-1',
+      title: 'Driver sudah tiba',
+      body: 'Driver Budi menunggu di FTI UNAND.',
+      typeRaw: 'driverArrived',
+      orderId: '#KM-02418',
+    );
+    provider.addIncomingNotification(
+      id: 'msg-1',
+      title: 'Duplikat',
+      body: 'Harus diabaikan',
+    );
+    provider.addIncomingNotification(
+      id: 'msg-2',
+      title: 'Pesanan selesai',
+      body: 'Perjalanan selesai.',
+      typeRaw: 'orderCompleted',
+      orderId: '#KM-02417',
+    );
+
+    expect(provider.items.length, 2);
+    expect(provider.items.first.id, 'msg-2');
+    expect(provider.items.first.type, NotificationType.orderCompleted);
+    expect(provider.items[1].id, 'msg-1');
+    expect(provider.items[1].type, NotificationType.driverArrived);
+  });
+
+  testWidgets('FCM - NotificationScreen renders incoming notification and FcmStatusCard FID',
+      (WidgetTester tester) async {
+    final fidNotifier = ValueNotifier<String?>('sample-fid-abc-123');
+    final authNotifier = ValueNotifier<AuthorizationStatus?>(
+      AuthorizationStatus.authorized,
+    );
+
+    await tester.pumpWidget(
+      _buildTestApp(
+        initialNotifications: const [
+          AppNotification(
+            id: 'fcm-1',
+            title: 'Driver menuju lokasi jemput',
+            body: 'Driver Budi menuju titik jemput.',
+            timeLabel: 'Baru saja',
+            type: NotificationType.driverHeadingToPickup,
+            orderId: '#KM-02418',
+          ),
+        ],
+        home: NotificationScreen(
+          installationIdListenable: fidNotifier,
+          authorizationStatusListenable: authNotifier,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Driver menuju lokasi jemput'), findsOneWidget);
+    expect(find.text('Status Perangkat FCM'), findsOneWidget);
+    expect(find.text('Izin notifikasi: diizinkan'), findsOneWidget);
+    expect(find.text('Aktif'), findsOneWidget);
+    expect(find.text('sample-fid-abc-123'), findsOneWidget);
+    expect(find.text('Salin Installation ID'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Salin Installation ID'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Salin Installation ID'));
+    await tester.pumpAndSettle();
+    expect(find.text('Installation ID berhasil disalin'), findsOneWidget);
+  });
+
+  testWidgets('Bottom nav on FavoriteAddress opens OrdersPage and HomePage',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(_buildTestApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Pesanan'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Riwayat pesanan'), findsOneWidget);
+
+    await tester.tap(find.text('Beranda'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Mau ke mana hari ini?'), findsOneWidget);
+  });
+
+  testWidgets('DriverSuccessScreen Pantau Pesanan opens OrderTrackingScreen with driver',
+      (WidgetTester tester) async {
+    final activeOrder = app_order.Order(
+      id: 125,
+      orderNumber: '#KMH00125',
+      service: 'Antar Orang',
+      pickup: 'Fakultas Teknologi Informasi',
+      destination: 'Perpustakaan Pusat UNAND',
+      progress: app_order.OrderProgress.driverFound,
+      createdAt: DateTime(2026, 12, 12, 18, 0),
+    );
+    const chosenDriver = DriverProfile(
+      id: '3',
+      name: 'Nadia',
+      rating: 4.9,
+      campus: 'Mahasiswa UNAND',
+      vehicle: 'Honda Scoopy',
+      plate: 'BA 1906 XX',
+      experienceYears: 2,
+      distanceKm: 1.1,
+      etaMin: 4,
+      etaMax: 6,
+      review: 'Nyaman dan aman.',
+    );
+
+    await tester.pumpWidget(
+      _buildTestApp(
+        home: DriverSuccessScreen(
+          order: activeOrder,
+          driver: chosenDriver,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pantau Pesanan'), findsOneWidget);
+    await tester.tap(find.text('Pantau Pesanan'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pelacakan Pesanan'), findsOneWidget);
+    expect(find.text('#KMH00125'), findsWidgets);
+    expect(find.text('Nadia'), findsOneWidget);
+    expect(find.text('Fakultas Teknologi Informasi'), findsOneWidget);
+    expect(find.text('Perpustakaan Pusat UNAND'), findsOneWidget);
   });
 }

@@ -372,8 +372,18 @@ async function start() {
     }
   }
   
+  // Inisialisasi tabel & seed data untuk Alamat Favorit, Order Tracking, dan Titik Populer.
+  await initFavoriteAddressesTable(pool);
+  await initOrderTrackingTables(pool);
+  await initCampusSpotsTables(pool);
+
+  // Daftarkan rute tambahan (Alamat Favorit, Order Tracking, Titik Populer Kampus).
+  registerFavoriteAddressRoutes(app, () => pool, wrap);
+  registerOrderTrackingRoutes(app, () => pool, wrap);
+  registerCampusSpotRoutes(app, () => pool, wrap);
+
   const PORT = 3000;
-  app.listen(PORT, () =>
+  app.listen(PORT, '0.0.0.0', () =>
     console.log(`KOMah API (MySQL) berjalan di http://localhost:${PORT}`)
   );
 }

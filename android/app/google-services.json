@@ -1,13 +1,13 @@
 {
   "project_info": {
-    "project_number": "77944124161",
-    "project_id": "notifikasi-2411523002",
-    "storage_bucket": "notifikasi-2411523002.firebasestorage.app"
+    "project_number": "881099178036",
+    "project_id": "komahproject",
+    "storage_bucket": "komahproject.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:77944124161:android:6b53584ecc5c22d67aa100",
+        "mobilesdk_app_id": "1:881099178036:android:2661190b022afb91c0ca61",
         "android_client_info": {
           "package_name": "com.example.komah_project"
         }
@@ -15,7 +15,7 @@
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyAFGhVslA8hL5iQ869amcdpoJ8gxQq3aKw"
+          "current_key": "AIzaSyDD-bkjpyySTyFTq3M5HjgP2OCYPEXDLmw"
         }
       ],
       "services": {

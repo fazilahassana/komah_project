@@ -4,11 +4,6 @@ import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 import 'package:komah_project/core/widgets/komah_bottom_nav.dart';
 import 'package:komah_project/core/widgets/komah_header.dart';
-import 'package:komah_project/features/campus_spots/models/campus_spot.dart';
-import 'package:komah_project/features/campus_spots/models/spot_role.dart';
-import 'package:komah_project/features/campus_spots/providers/campus_spot_provider.dart';
-import 'package:komah_project/features/campus_spots/screens/campus_spot_screen.dart';
-import 'package:komah_project/features/favorite_address/screens/favorite_address_list_screen.dart';
 import 'package:komah_project/features/order_tracking/models/order.dart';
 import 'package:komah_project/features/order_tracking/providers/order_provider.dart';
 import 'package:komah_project/features/order_tracking/screens/notification_screen.dart';
@@ -17,6 +12,7 @@ import 'package:komah_project/features/order_tracking/screens/order_tracking_scr
 import 'package:komah_project/features/order_tracking/widgets/empty_state.dart';
 import 'package:komah_project/features/order_tracking/widgets/filter_tabs.dart';
 import 'package:komah_project/features/order_tracking/widgets/order_history_card.dart';
+import 'package:komah_project/routes/app_routes.dart';
 import 'package:provider/provider.dart';
 
 /// Layar 17 - Riwayat Pesanan dengan FilterTabs dan State Kosong.
@@ -66,22 +62,15 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
   Future<void> _handleBottomNavTap(BuildContext context, int index) async {
     if (index == 1) return;
     if (index == 0) {
-      context.read<CampusSpotProvider>().resetBrowsingState();
-      final result = await Navigator.pushNamed(context, CampusSpotScreen.routeName);
-      if (!context.mounted || result is! LocationSelectionResult) return;
-      final message = result.role == SpotRole.pickup
-          ? 'Lokasi jemput diatur ke ${result.spot.name}'
-          : 'Tujuan diatur ke ${result.spot.name}';
-      _showSnack(context, message);
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        AppRoutes.home,
+        (route) => false,
+      );
       return;
     }
     if (index == 3) {
-      Navigator.popUntil(
-        context,
-        (route) =>
-            route.settings.name == FavoriteAddressListScreen.routeName ||
-            route.isFirst,
-      );
+      Navigator.pushReplacementNamed(context, AppRoutes.favoriteAddresses);
       return;
     }
     _showSnack(context, 'Halaman belum tersedia');

@@ -57,13 +57,12 @@ class DefaultFirebaseOptions {
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyAFGhVslA8hL5iQ869amcdpoJ8gxQq3aKw',
-    appId: '1:77944124161:android:6b53584ecc5c22d67aa100',
-    messagingSenderId: '77944124161',
-    projectId: 'notifikasi-2411523002',
-    storageBucket: 'notifikasi-2411523002.firebasestorage.app',
+    apiKey: 'AIzaSyDD-bkjpyySTyFTq3M5HjgP2OCYPEXDLmw',
+    appId: '1:881099178036:android:2661190b022afb91c0ca61',
+    messagingSenderId: '881099178036',
+    projectId: 'komahproject',
+    storageBucket: 'komahproject.firebasestorage.app',
   );
-
   static const FirebaseOptions windows = FirebaseOptions(
     apiKey: 'AIzaSyCHiOsB7cbSycUMJniapUHCO0o-YP-U9sk',
     appId: '1:77944124161:web:17634e080763448e7aa100',
