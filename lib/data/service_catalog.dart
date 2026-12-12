@@ -41,16 +41,15 @@ class ServiceCatalog {
   ];
 
   // Ongkos tetap per layanan (estimasi tarif asli milik modul lain).
-  static int baseFare(String service) {
-    switch (service) {
-      case 'Antar Makanan':
-        return 5000;
-      case 'Antar Barang':
-        return 5000;
-      default:
-        return 8000;
-    }
-  }
+    // Rincian tarif tetap (angka contoh sesuai desain, bukan hitungan jarak).
+  static const int serviceFee = 2000;
+  static const int weightFee = 3000;
+  static const int discount = 2000;
+  static const double maxWeightKg = 5;
+  static const int maxPassengers = 1;
+
+  // Ongkos antar sama untuk semua layanan.
+  static int baseFare(String service) => 8000;
 
   static MenuItem? menuByName(String? name) {
     for (final m in menus) {
@@ -74,11 +73,11 @@ IconData serviceIcon(String service) {
 String serviceDescription(String service) {
   switch (service) {
     case 'Antar Makanan':
-      return 'Dari kantin, kafe,\natau tempat favorit kamu.';
+      return 'Makan enak tanpa antre.';
     case 'Antar Barang':
-      return 'Dokumen, paket,\natau barang lainnya.';
+      return 'Titipan kamu, kami antar.';
     default:
-      return 'Ke kelas, ke kos,\nke tempat lain di kampus.';
+      return 'Ke kelas? Yuk, berangkat.';
   }
 }
 

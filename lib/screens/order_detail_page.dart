@@ -1,15 +1,14 @@
 import 'package:flutter/material.dart';
 
-import '../data/service_catalog.dart';
 import '../models/order.dart';
 import '../repositories/order_repository.dart';
 import '../routes/app_routes.dart';
 import '../theme/app_colors.dart';
-import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
-import '../widgets/gradient_button.dart';
 import '../widgets/info_banner.dart';
-import '../widgets/order_rows.dart';
+import '../widgets/komah_header_page.dart';
+import '../widgets/order_summary.dart';
+import '../widgets/primary_button.dart';
 import '../widgets/status_badge.dart';
 
 // [STATE] StatefulWidget: pesanan berubah setelah diubah/dibatalkan/dimajukan.
@@ -84,32 +83,13 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
 
   Widget _card({required Widget child}) => Container(
         width: double.infinity,
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        margin: const EdgeInsets.only(bottom: AppSpacing.lg),
+        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: AppColors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AppColors.cardBorder),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.border),
         ),
         child: child,
-      );
-
-  Widget _cost(String l, String v, {bool bold = false}) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(l,
-                style: bold
-                    ? AppTextStyles.cardTitle
-                    : AppTextStyles.screenSubtitle),
-            Text(v,
-                style: bold
-                    ? AppTextStyles.cardTitle
-                        .copyWith(color: AppColors.primary)
-                    : AppTextStyles.detailValue.copyWith(fontSize: 14)),
-          ],
-        ),
       );
 
   @override
@@ -118,181 +98,138 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     final active = o.progress != OrderProgress.done &&
         o.progress != OrderProgress.cancelled;
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.screenHorizontalPadding,
-                  vertical: AppSpacing.lg,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(children: [
-                      IconButton(
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(),
-                        icon: const Icon(Icons.arrow_back,
-                            color: AppColors.textPrimary),
-                        onPressed: () => Navigator.pop(context),
-                      ),
-                      const SizedBox(width: AppSpacing.md),
-                      Text('Detail Pesanan', style: AppTextStyles.cardTitle),
-                    ]),
-                    const SizedBox(height: AppSpacing.lg),
+    return KomahHeaderPage(
+      title: 'Detail pesanan',
+      subtitle: o.orderNumber ?? '',
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // ── Status ──
+          _card(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  StatusBadge(progress: o.progress),
+                  const Spacer(),
+                  Text(o.createdAtLabel, style: AppTextStyles.detailLabel),
+                ]),
+                const SizedBox(height: 10),
+                Text(_statusMessage, style: AppTextStyles.screenSubtitle),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
 
-                    // ── Status + nomor ──
-                    _card(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(children: [
-                            Icon(serviceIcon(o.service),
-                                color: AppColors.primary),
-                            const SizedBox(width: AppSpacing.md),
-                            Expanded(
-                              child: Text(o.orderNumber ?? '-',
-                                  style: AppTextStyles.screenTitle
-                                      .copyWith(fontSize: 22)),
-                            ),
-                            StatusBadge(progress: o.progress),
-                          ]),
-                          const SizedBox(height: 4),
-                          Text(o.createdAtLabel,
-                              style: AppTextStyles.detailLabel),
-                          const SizedBox(height: AppSpacing.sm),
-                          Text(_statusMessage,
-                              style: AppTextStyles.screenSubtitle),
-                        ],
-                      ),
-                    ),
-
-                    // ── Timeline status (FR-04) ──
-                    _card(
-                      child: o.progress == OrderProgress.cancelled
-                          ? Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(children: [
-                                  const Icon(Icons.cancel_outlined,
-                                      color: AppColors.error),
-                                  const SizedBox(width: AppSpacing.md),
-                                  Text('Pesanan dibatalkan',
-                                      style: AppTextStyles.fieldLabel
-                                          .copyWith(color: AppColors.error)),
-                                ]),
-                                if (o.cancelReason != null) ...[
-                                  const SizedBox(height: AppSpacing.sm),
-                                  Text('Alasan: ${o.cancelReason}',
-                                      style: AppTextStyles.screenSubtitle),
-                                ],
-                              ],
-                            )
-                          : _Timeline(progress: o.progress),
-                    ),
-
-                    // ── Rincian ──
-                    _card(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Rincian Pesanan',
-                              style: AppTextStyles.cardTitle),
-                          OrderRows(order: o),
-                        ],
-                      ),
-                    ),
-
-                    // ── Pembayaran (tarif tetap, STATIS) ──
-                    _card(
-                      child: Column(children: [
-                        _cost('Ongkos Antar Flat Kampus', rupiah(o.fare)),
-                        if (o.isFood)
-                          _cost('Talangan Makanan (Estimasi)',
-                              rupiah(o.foodEstimate)),
-                        const Divider(),
-                        _cost('Total Pembayaran', rupiah(o.total),
-                            bold: true),
+          // ── Timeline status (FR-04) / info batal ──
+          _card(
+            child: o.progress == OrderProgress.cancelled
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        const Icon(Icons.cancel_outlined,
+                            color: AppColors.errorRed),
+                        const SizedBox(width: 10),
+                        Text('Pesanan dibatalkan',
+                            style: AppTextStyles.fieldLabel
+                                .copyWith(color: AppColors.errorRed)),
                       ]),
-                    ),
-
-                    if (!o.canEdit && active)
-                      const InfoBanner(
-                        text: 'Pesanan sudah diterima driver, sehingga '
-                            'detailnya tidak dapat diubah.',
-                      ),
-
-                    // Simulasi driver (alat demo, bukan fitur akhir).
-                    if (active)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton.icon(
-                          onPressed: _advance,
-                          icon: const Icon(Icons.fast_forward_rounded),
-                          label: const Text('Simulasi: majukan status'),
-                        ),
-                      ),
-                  ],
-                ),
+                      if (o.cancelReason != null) ...[
+                        const SizedBox(height: 8),
+                        Text('Alasan: ${o.cancelReason}',
+                            style: AppTextStyles.screenSubtitle),
+                      ],
+                    ],
+                  )
+                : _Timeline(progress: o.progress),
+          ),
+          if (active)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: _advance,
+                icon: const Icon(Icons.fast_forward_rounded, size: 18),
+                label: const Text('Simulasi: majukan status'),
               ),
             ),
+          const SizedBox(height: 6),
 
-            // ── Tombol aksi, muncul sesuai aturan model ──
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.screenHorizontalPadding,
-                AppSpacing.sm,
-                AppSpacing.screenHorizontalPadding,
-                AppSpacing.lg,
-              ),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                if (o.canEdit || o.canCancel)
-                  Row(children: [
-                    if (o.canEdit)
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _edit,
-                          icon: const Icon(Icons.edit_outlined, size: 18),
-                          label: const Text('Ubah Pesanan'),
-                          style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(0, 48),
-                              foregroundColor: AppColors.primary,
-                              side: const BorderSide(
-                                  color: AppColors.primary)),
-                        ),
-                      ),
-                    if (o.canEdit && o.canCancel)
-                      const SizedBox(width: AppSpacing.sm),
-                    if (o.canCancel)
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _cancel,
-                          icon: const Icon(Icons.close, size: 18),
-                          label: const Text('Batalkan'),
-                          style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(0, 48),
-                              foregroundColor: AppColors.error,
-                              side: const BorderSide(color: AppColors.error)),
-                        ),
-                      ),
-                  ]),
-                if (active) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  GradientButton(
-                    text: 'Hubungi Driver / Chat',
-                    textStyle: AppTextStyles.buttonText,
-                    // Modul chat dikerjakan terpisah.
-                    onPressed: () => _snack('Fitur chat dikerjakan modul lain.'),
-                  ),
-                ],
-              ]),
+          // ── Rincian ──
+          RouteCard(order: o),
+          const SizedBox(height: 8),
+          SummaryRow(label: 'Layanan', value: o.service),
+          SummaryRow(label: 'Detail', value: orderDetailText(o)),
+          OrderPhoto(order: o),
+          SummaryRow(
+              label: 'Catatan', value: o.note.isEmpty ? '-' : o.note),
+          const SizedBox(height: 10),
+          CostBreakdown(order: o),
+
+          // [VALIDATION] Penjelasan jika pesanan tidak bisa diubah.
+          if (!o.canEdit && active) ...[
+            const SizedBox(height: 14),
+            const InfoBanner(
+              text: 'Pesanan sudah diterima driver, sehingga detailnya '
+                  'tidak dapat diubah.',
             ),
           ],
-        ),
+        ],
+      ),
+      bottom: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (o.canEdit || o.canCancel)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(children: [
+                if (o.canEdit)
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _edit,
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      label: const Text('Ubah'),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                        foregroundColor: AppColors.purple,
+                        side: const BorderSide(color: AppColors.purple),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(24)),
+                      ),
+                    ),
+                  ),
+                if (o.canEdit && o.canCancel) const SizedBox(width: 10),
+                if (o.canCancel)
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _cancel,
+                      icon: const Icon(Icons.close, size: 18),
+                      label: const Text('Batalkan'),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                        foregroundColor: AppColors.errorRed,
+                        side: const BorderSide(color: AppColors.errorRed),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(24)),
+                      ),
+                    ),
+                  ),
+              ]),
+            ),
+          if (active)
+            PrimaryButton(
+              text: 'Hubungi Driver / Chat',
+              icon: Icons.chat_bubble_outline,
+              // Modul chat dikerjakan terpisah.
+              onPressed: () => _snack('Fitur chat dikerjakan modul lain.'),
+            )
+          else
+            PrimaryButton(
+              text: 'Kembali',
+              icon: null,
+              onPressed: () => Navigator.pop(context),
+            ),
+        ],
       ),
     );
   }
@@ -330,24 +267,23 @@ class _Timeline extends StatelessWidget {
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: i <= current
-                            ? AppColors.primary
-                            : AppColors.cardBorder,
+                            ? AppColors.orange
+                            : AppColors.border,
                       ),
                     ),
                     if (i < _steps.length - 1)
                       Expanded(
                         child: Container(
                           width: 2,
-                          color: i < current
-                              ? AppColors.primary
-                              : AppColors.cardBorder,
+                          color:
+                              i < current ? AppColors.orange : AppColors.border,
                         ),
                       ),
                   ]),
                 ),
-                const SizedBox(width: AppSpacing.md),
+                const SizedBox(width: 12),
                 Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                  padding: const EdgeInsets.only(bottom: 14),
                   child: Text(
                     _steps[i].label,
                     style: i == current
@@ -355,8 +291,8 @@ class _Timeline extends StatelessWidget {
                         : AppTextStyles.detailLabel.copyWith(
                             fontSize: 14,
                             color: i < current
-                                ? AppColors.textPrimary
-                                : AppColors.textSecondary),
+                                ? AppColors.navy
+                                : AppColors.gray),
                   ),
                 ),
               ],

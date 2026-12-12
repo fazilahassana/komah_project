@@ -2,21 +2,22 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:flutter/services.dart';
 
 import '../data/service_catalog.dart';
 import '../models/order.dart';
 import '../repositories/order_repository.dart';
 import '../routes/app_routes.dart';
 import '../theme/app_colors.dart';
-import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
-import '../widgets/custom_text_field.dart';
-import '../widgets/gradient_button.dart';
-import '../widgets/step_indicator.dart';
+import '../widgets/komah_header_page.dart';
+import '../widgets/komah_inputs.dart';
+import '../widgets/location_input.dart';
+import '../widgets/primary_button.dart';
 
 class OrderFormPage extends StatefulWidget {
   // service      : layanan terpilih (form baru).
-  // initialOrder : terisi dari Ubah (Konfirmasi), Pesan Lagi, atau mode edit.
+  // initialOrder : terisi dari tombol Ubah (Konfirmasi), Pesan Lagi, atau mode edit.
   // editing      : true = mengubah pesanan yang sudah dibuat (FR-02).
   const OrderFormPage({
     super.key,
@@ -40,6 +41,7 @@ class _OrderFormPageState extends State<OrderFormPage> {
   // [INPUT/EVENT] Controller membaca isi field.
   final _pickupController = TextEditingController();
   final _destinationController = TextEditingController();
+  final _weightController = TextEditingController();
   final _noteController = TextEditingController();
 
   String? _canteen;
@@ -48,13 +50,19 @@ class _OrderFormPageState extends State<OrderFormPage> {
   Uint8List? _photo; // foto Antar Barang (opsional)
   final _picker = ImagePicker();
 
-  // [STATE]
+  // [STATE] error = validasi gagal (ringkasan error tampil),
+  // loading = sedang menyimpan (mode ubah).
   OrderStatus _status = OrderStatus.initial;
-  bool _saving = false;
+  bool get _saving => _status == OrderStatus.loading;
+  bool get _showSummary => _status == OrderStatus.error;
+
+  // Setelah submit pertama gagal, validasi berjalan saat pengguna mengetik.
+  AutovalidateMode _autovalidate = AutovalidateMode.disabled;
 
   late final String _service = widget.initialOrder?.service ?? widget.service;
   bool get _isFood => _service == 'Antar Makanan';
   bool get _isItem => _service == 'Antar Barang';
+  bool get _isPerson => !_isFood && !_isItem;
 
   @override
   void initState() {
@@ -68,58 +76,80 @@ class _OrderFormPageState extends State<OrderFormPage> {
       _menu = o.menu;
       _category = o.itemCategory;
       _photo = o.photo;
+      if (o.isItem && o.weightKg != null) {
+        _weightController.text = o.weightKg!
+            .toString()
+            .replaceAll(RegExp(r'\.0$'), '')
+            .replaceAll('.', ',');
+      }
     }
-    _pickupController.addListener(_updateStatus);
-    _destinationController.addListener(_updateStatus);
-    _updateStatus();
   }
 
   @override
   void dispose() {
     _pickupController.dispose();
     _destinationController.dispose();
+    _weightController.dispose();
     _noteController.dispose();
     super.dispose();
   }
 
-  // [STATE] filled = semua field wajib untuk layanan ini sudah terisi.
-  void _updateStatus() {
-    final dest = _destinationController.text.trim().isNotEmpty;
-    final pick = _pickupController.text.trim().isNotEmpty;
-    final bool ready;
-    if (_isFood) {
-      ready = dest && _canteen != null && _menu != null;
-    } else if (_isItem) {
-      ready = dest && pick && _category != null;
-    } else {
-      ready = dest && pick;
-    }
-    final next = ready ? OrderStatus.filled : OrderStatus.initial;
-    if (next != _status) setState(() => _status = next);
-  }
+     // ── [VALIDATION] ──
+  static const int _minChars = 3;
+  static const int _maxChars = 100;
 
-  // ── [VALIDATION] ──
-  String? _validatePickup(String? v) {
-    if (v == null || v.trim().isEmpty) return 'Lokasi jemput wajib diisi.';
+  // Rapikan: buang spasi di tepi dan spasi ganda.
+  String _clean(String s) => s.trim().replaceAll(RegExp(r'\s+'), ' ');
+
+  // Aturan umum untuk kolom lokasi.
+  String? _validateLocation(String? v, String label) {
+    final text = _clean(v ?? '');
+    if (text.isEmpty) return '$label wajib diisi.';
+    if (text.length < _minChars) {
+      return '$label minimal $_minChars karakter.';
+    }
+    if (text.length > _maxChars) {
+      return '$label maksimal $_maxChars karakter.';
+    }
+    if (!RegExp(r'[A-Za-z]').hasMatch(text)) {
+      return '$label harus berisi nama lokasi yang valid.';
+    }
     return null;
   }
 
+  String? _validatePickup(String? v) => _validateLocation(v, 'Lokasi jemput');
+
   String? _validateDestination(String? v) {
-    if (v == null || v.trim().isEmpty) {
-      return _isFood ? 'Lokasi pengantaran wajib diisi.' : 'Tujuan wajib diisi.';
-    }
+    final error = _validateLocation(
+        v, _isFood ? 'Lokasi pengantaran' : 'Tujuan');
+    if (error != null) return error;
     if (!_isFood &&
-        v.trim().toLowerCase() ==
-            _pickupController.text.trim().toLowerCase()) {
+        _clean(v!).toLowerCase() ==
+            _clean(_pickupController.text).toLowerCase()) {
       return 'Tujuan tidak boleh sama dengan lokasi jemput.';
     }
     return null;
   }
 
-  String? _validateCanteen(String? v) => v == null ? 'Pilih kantin.' : null;
-  String? _validateMenu(String? v) => v == null ? 'Pilih menu.' : null;
+  String? _validateCanteen(String? v) =>
+      v == null ? 'Pilih kantin atau warung dulu, ya.' : null;
+
+  String? _validateMenu(String? v) =>
+      v == null ? 'Pilih makanan yang mau kamu pesan, ya.' : null;
+
   String? _validateCategory(String? v) =>
-      v == null ? 'Pilih jenis barang.' : null;
+      v == null ? 'Pilih kategori barang dulu, ya.' : null;
+
+  double? _parseWeight(String? v) =>
+      double.tryParse((v ?? '').trim().replaceAll(',', '.'));
+
+  String? _validateWeight(String? v) {
+    if (v == null || v.trim().isEmpty) return 'Berat wajib diisi.';
+    final w = _parseWeight(v);
+    if (w == null || w <= 0) return 'Berat tidak valid.';
+    if (w > ServiceCatalog.maxWeightKg) return 'Berat maksimal 5 kg, ya.';
+    return null;
+  }
 
   void _snack(String m) {
     ScaffoldMessenger.of(context)
@@ -150,16 +180,26 @@ class _OrderFormPageState extends State<OrderFormPage> {
   Future<void> _submit() async {
     FocusScope.of(context).unfocus();
 
-    // [VALIDATION] Jika tidak valid, error tampil dan user tetap di form.
-    if (!_formKey.currentState!.validate()) return;
+    // [VALIDATION] Jika tidak valid: error di bawah field, ringkasan error
+    // di atas tombol, dan pengguna tetap di layar ini.
+    if (!_formKey.currentState!.validate()) {
+      setState(() {
+        _status = OrderStatus.error;
+        _autovalidate = AutovalidateMode.onUserInteraction;
+      });
+      return;
+    }
+    setState(() => _status = OrderStatus.filled);
 
-    final pickup = _isFood ? _canteen! : _pickupController.text.trim();
-    final destination = _destinationController.text.trim();
+    final pickup = _isFood ? _canteen! : _clean(_pickupController.text);
+    final destination = _clean(_destinationController.text);
     final note = _noteController.text.trim();
     final price = ServiceCatalog.menuByName(_menu)?.price ?? 0;
+    const passengers = 1; // motor hanya untuk 1 penumpang
+    final weight = _isItem ? _parseWeight(_weightController.text) : null;
 
     if (widget.editing) {
-      await _saveEdit(pickup, destination, note, price);
+      await _saveEdit(pickup, destination, note, price, passengers, weight);
       return;
     }
 
@@ -167,11 +207,13 @@ class _OrderFormPageState extends State<OrderFormPage> {
       service: _service,
       pickup: pickup,
       destination: destination,
+      passengers: passengers,
       note: note,
       canteen: _isFood ? _canteen : null,
       menu: _isFood ? _menu : null,
       foodEstimate: _isFood ? price : 0,
       itemCategory: _isItem ? _category : null,
+      weightKg: weight,
       photo: _isItem ? _photo : null,
     );
 
@@ -181,18 +223,20 @@ class _OrderFormPageState extends State<OrderFormPage> {
   }
 
   // [FR-02] Simpan perubahan, lalu kembalikan Order hasil edit.
-  Future<void> _saveEdit(
-      String pickup, String destination, String note, int price) async {
-    setState(() => _saving = true);
+  Future<void> _saveEdit(String pickup, String destination, String note,
+      int price, int passengers, double? weight) async {
+    setState(() => _status = OrderStatus.loading);
     try {
       final edited = widget.initialOrder!.copyWith(
         pickup: pickup,
         destination: destination,
         note: note,
+        passengers: passengers,
         canteen: _isFood ? _canteen : null,
         menu: _isFood ? _menu : null,
         foodEstimate: _isFood ? price : null,
         itemCategory: _isItem ? _category : null,
+        weightKg: weight,
         photo: _isItem ? _photo : null,
       );
       final updated = await OrderRepository().updateOrder(edited);
@@ -201,360 +245,206 @@ class _OrderFormPageState extends State<OrderFormPage> {
       Navigator.pop(context, updated);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _saving = false);
+      setState(() => _status = OrderStatus.initial);
       _snack(e.toString().replaceFirst('Exception: ', ''));
     }
   }
 
-  // ── Komponen tampilan ──
-  Widget _label(String text) => Padding(
-        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-        child: Text(text, style: AppTextStyles.fieldLabel),
-      );
-
-  Widget _textField(
-    TextEditingController c, {
-    required String hint,
-    IconData? icon,
-    String? Function(String?)? validator,
-    int maxLines = 1,
-  }) =>
-      CustomTextField(
-        controller: c,
-        enabled: !_saving,
-        hintText: hint,
-        prefixIcon: icon,
-        backgroundColor: AppColors.white,
-        borderColor: AppColors.cardBorder,
-        borderWidth: 1,
-        maxLines: maxLines,
-        validator: validator,
-      );
-
-  Widget _dropdown({
-    required String? value,
-    required String hint,
-    required List<String> items,
-    required ValueChanged<String?> onChanged,
-    required String? Function(String?) validator,
-    IconData? icon,
-  }) =>
-      DropdownButtonFormField<String>(
-        initialValue: value,
-        isExpanded: true,
-        validator: validator,
-        hint: Text(hint, style: AppTextStyles.screenSubtitle),
-        items: [
-          for (final i in items)
-            DropdownMenuItem(
-                value: i, child: Text(i, overflow: TextOverflow.ellipsis)),
-        ],
-        onChanged: _saving ? null : onChanged,
-        decoration: InputDecoration(
-          filled: true,
-          fillColor: AppColors.white,
-          prefixIcon:
-              icon == null ? null : Icon(icon, color: AppColors.primary),
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(AppSpacing.inputRadius),
-            borderSide: const BorderSide(color: AppColors.cardBorder),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(AppSpacing.inputRadius),
-            borderSide: const BorderSide(color: AppColors.cardBorder),
-          ),
-        ),
-      );
-
   // Bagian foto: hanya untuk Antar Barang.
-  Widget _photoSection() => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _label('Foto Barang (opsional)'),
-          if (_photo != null) ...[
-            Stack(children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: Image.memory(_photo!,
-                    height: 170, width: double.infinity, fit: BoxFit.cover),
-              ),
-              Positioned(
-                right: 8,
-                top: 8,
-                child: InkWell(
-                  onTap: _saving ? null : () => setState(() => _photo = null),
-                  child: const CircleAvatar(
-                    radius: 14,
-                    backgroundColor: Colors.black54,
-                    child: Icon(Icons.close, size: 16, color: Colors.white),
-                  ),
-                ),
-              ),
-            ]),
-            const SizedBox(height: AppSpacing.sm),
-          ],
-          Row(children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed:
-                    _saving ? null : () => _pickPhoto(ImageSource.camera),
-                icon: const Icon(Icons.photo_camera_outlined, size: 18),
-                label: const Text('Kamera'),
-                style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 46),
-                    foregroundColor: AppColors.primary,
-                    side: const BorderSide(color: AppColors.primary)),
-              ),
+  Widget _photoSection() {
+    final outline = OutlinedButton.styleFrom(
+      minimumSize: const Size(0, 48),
+      foregroundColor: AppColors.orange,
+      side: const BorderSide(color: AppColors.orange),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const FieldLabel('Foto Barang (opsional)'),
+        if (_photo != null) ...[
+          Stack(children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.memory(_photo!,
+                  height: 170, width: double.infinity, fit: BoxFit.cover),
             ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed:
-                    _saving ? null : () => _pickPhoto(ImageSource.gallery),
-                icon: const Icon(Icons.photo_library_outlined, size: 18),
-                label: const Text('Galeri'),
-                style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 46),
-                    foregroundColor: AppColors.primary,
-                    side: const BorderSide(color: AppColors.primary)),
+            Positioned(
+              right: 8,
+              top: 8,
+              child: InkWell(
+                onTap: _saving ? null : () => setState(() => _photo = null),
+                child: const CircleAvatar(
+                  radius: 14,
+                  backgroundColor: Colors.black54,
+                  child: Icon(Icons.close, size: 16, color: Colors.white),
+                ),
               ),
             ),
           ]),
+          const SizedBox(height: 10),
         ],
-      );
+        Row(children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: _saving ? null : () => _pickPhoto(ImageSource.camera),
+              icon: const Icon(Icons.photo_camera_outlined, size: 18),
+              label: const Text('Kamera'),
+              style: outline,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: _saving ? null : () => _pickPhoto(ImageSource.gallery),
+              icon: const Icon(Icons.photo_library_outlined, size: 18),
+              label: const Text('Galeri'),
+              style: outline,
+            ),
+          ),
+        ]),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final filled = _status == OrderStatus.filled;
+    final hint = _isFood
+        ? 'Pilih kantin dan makanan yang kamu mau.'
+        : _isItem
+            ? 'Maksimal 5 kg. Hindari barang berbahaya, ya.'
+            : 'Motor hanya untuk 1 penumpang, ya.';
 
     return PopScope(
       canPop: !_saving,
-      child: Scaffold(
-        backgroundColor: AppColors.background,
-        body: SafeArea(
+      child: KomahHeaderPage(
+        title: widget.editing ? 'Ubah pesanan' : 'Detail pesanan',
+        subtitle: widget.editing
+            ? (widget.initialOrder?.orderNumber ?? '')
+            : 'Lengkapi kebutuhan kamu, ya.',
+        step: widget.editing ? null : 2,
+        totalSteps: 3,
+        onBack: _saving ? () {} : null,
+        body: Form(
+          key: _formKey,
+          autovalidateMode: _autovalidate,
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.screenHorizontalPadding,
-                    vertical: AppSpacing.lg,
-                  ),
-                  child: Form(
-                    key: _formKey,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(children: [
-                          IconButton(
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(),
-                            icon: const Icon(Icons.arrow_back,
-                                color: AppColors.textPrimary),
-                            onPressed:
-                                _saving ? null : () => Navigator.pop(context),
-                          ),
-                          const Spacer(),
-                          if (!widget.editing)
-                            const StepIndicator(currentStep: 1),
-                          const Spacer(),
-                          const SizedBox(width: 24),
-                        ]),
-                        const SizedBox(height: AppSpacing.xl),
+              Text(_service, style: AppTextStyles.sectionTitle),
+              const SizedBox(height: 8),
+              Text(hint, style: AppTextStyles.detailLabel),
+              const SizedBox(height: 20),
 
-                        // ── Header layanan ──
-                        Row(children: [
-                          Container(
-                            width: 56,
-                            height: 56,
-                            decoration: BoxDecoration(
-                              color: AppColors.softOrange,
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: Icon(serviceIcon(_service),
-                                color: AppColors.primary, size: 30),
-                          ),
-                          const SizedBox(width: AppSpacing.md),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                    widget.editing
-                                        ? 'Ubah $_service'
-                                        : _service,
-                                    style: AppTextStyles.screenTitle
-                                        .copyWith(fontSize: 20)),
-                                Text(
-                                    widget.editing
-                                        ? (widget.initialOrder?.orderNumber ??
-                                            '')
-                                        : 'Isi detail pesanan kamu.',
-                                    style: AppTextStyles.screenSubtitle),
-                              ],
-                            ),
-                          ),
-                        ]),
-                        const SizedBox(height: AppSpacing.xl),
-
-                        // ── Field sesuai layanan ──
-                        if (_isFood) ...[
-                          _label('Pilih Kantin / Warung'),
-                          _dropdown(
-                            value: _canteen,
-                            hint: 'Pilih kantin',
-                            icon: Icons.storefront_outlined,
-                            items: [
-                              for (final c in ServiceCatalog.canteens) c.name
-                            ],
-                            validator: _validateCanteen,
-                            onChanged: (v) {
-                              setState(() => _canteen = v);
-                              _updateStatus();
-                            },
-                          ),
-                          const SizedBox(height: AppSpacing.lg),
-                          _label('Lokasi Pengantaran'),
-                          _textField(_destinationController,
-                              hint: 'Contoh: Gedung E UNAND',
-                              icon: Icons.location_on,
-                              validator: _validateDestination),
-                          const SizedBox(height: AppSpacing.lg),
-                          _label('Daftar Makanan / Minuman'),
-                          _dropdown(
-                            value: _menu,
-                            hint: 'Pilih menu',
-                            icon: Icons.restaurant_menu,
-                            items: [
-                              for (final m in ServiceCatalog.menus) m.name
-                            ],
-                            validator: _validateMenu,
-                            onChanged: (v) {
-                              setState(() => _menu = v);
-                              _updateStatus();
-                            },
-                          ),
-                          if (_menu != null)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: Text(
-                                'Perkiraan ${rupiah(ServiceCatalog.menuByName(_menu)?.price ?? 0)} (bayar riil via struk)',
-                                style: AppTextStyles.detailLabel
-                                    .copyWith(color: AppColors.primary),
-                              ),
-                            ),
-                        ] else ...[
-                          _label('Lokasi Jemput'),
-                          _textField(_pickupController,
-                              hint: 'Contoh: FTI',
-                              icon: Icons.location_on,
-                              validator: _validatePickup),
-                          const SizedBox(height: AppSpacing.lg),
-                          _label(_isItem ? 'Tujuan Pengantaran' : 'Tujuan'),
-                          _textField(_destinationController,
-                              hint: 'Contoh: Gedung E UNAND',
-                              icon: Icons.flag_outlined,
-                              validator: _validateDestination),
-                          const SizedBox(height: AppSpacing.lg),
-                          if (_isItem) ...[
-                            _label('Jenis / Kategori Barang'),
-                            _dropdown(
-                              value: _category,
-                              hint: 'Pilih jenis barang',
-                              icon: Icons.inventory_2_outlined,
-                              items: [
-                                for (final c in ServiceCatalog.categories)
-                                  c.name
-                              ],
-                              validator: _validateCategory,
-                              onChanged: (v) {
-                                setState(() => _category = v);
-                                _updateStatus();
-                              },
-                            ),
-                            const SizedBox(height: AppSpacing.lg),
-                            _photoSection(),
-                          ] else ...[
-                            _label('Jumlah Penumpang'),
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.all(AppSpacing.lg),
-                              decoration: BoxDecoration(
-                                color: AppColors.softPurple,
-                                borderRadius: BorderRadius.circular(
-                                    AppSpacing.inputRadius),
-                              ),
-                              child: Row(children: [
-                                const Icon(Icons.person_outline,
-                                    color: AppColors.textSecondary),
-                                const SizedBox(width: AppSpacing.md),
-                                Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
-                                  children: [
-                                    Text('1 orang',
-                                        style: AppTextStyles.detailValue
-                                            .copyWith(fontSize: 14)),
-                                    Text('Layanan ini khusus 1 penumpang.',
-                                        style: AppTextStyles.detailLabel),
-                                  ],
-                                ),
-                              ]),
-                            ),
-                          ],
-                        ],
-                        const SizedBox(height: AppSpacing.lg),
-                        _label('Catatan (opsional)'),
-                        _textField(_noteController,
-                            hint: 'Contoh: Jemput di depan gerbang',
-                            maxLines: 4),
-                      ],
-                    ),
-                  ),
+              // ── Antar Makanan ──
+              if (_isFood) ...[
+                const FieldLabel('Pilih Kantin/Warung', required: true),
+                KomahDropdown(
+                  value: _canteen,
+                  items: [for (final c in ServiceCatalog.canteens) c.name],
+                  validator: _validateCanteen,
+                  enabled: !_saving,
+                  onChanged: (v) => setState(() => _canteen = v),
                 ),
-              ),
-
-              // ── Status form + tombol ──
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.screenHorizontalPadding,
-                  AppSpacing.sm,
-                  AppSpacing.screenHorizontalPadding,
-                  AppSpacing.lg,
+                const SizedBox(height: 18),
+                const FieldLabel('Lokasi Pengantaran', required: true),
+                LocationInput(
+                  controller: _destinationController,
+                  hint: 'Contoh: Gedung E UNAND',
+                  isPickup: false,
+                  validator: _validateDestination,
+                  enabled: !_saving,
                 ),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  // [STATE][FEEDBACK] Teks mengikuti _status.
-                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    Icon(filled ? Icons.check_circle : Icons.info_outline,
-                        size: 16,
-                        color: filled
-                            ? AppColors.primary
-                            : AppColors.textSecondary),
-                    const SizedBox(width: AppSpacing.xs),
-                    Text(
-                      filled
-                          ? 'Data sudah lengkap, siap dilanjutkan.'
-                          : 'Lengkapi data pesanan.',
-                      style: AppTextStyles.detailLabel,
-                    ),
-                  ]),
-                  const SizedBox(height: AppSpacing.sm),
-                  Opacity(
-                    opacity: filled ? 1.0 : 0.6,
-                    child: GradientButton(
-                      text: widget.editing ? 'Simpan Perubahan' : 'Lanjutkan',
-                      textStyle: AppTextStyles.buttonText,
-                      icon: widget.editing ? null : Icons.arrow_forward_rounded,
-                      isLoading: _saving,
-                      onPressed: _submit,
+                const SizedBox(height: 18),
+                const FieldLabel('Daftar Makanan', required: true),
+                KomahDropdown(
+                  value: _menu,
+                  items: [for (final m in ServiceCatalog.menus) m.name],
+                  validator: _validateMenu,
+                  enabled: !_saving,
+                  onChanged: (v) => setState(() => _menu = v),
+                ),
+                if (_menu != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      'Perkiraan ${rupiah(ServiceCatalog.menuByName(_menu)?.price ?? 0)} (bayar riil via struk)',
+                      style: AppTextStyles.detailLabel
+                          .copyWith(color: AppColors.orange),
                     ),
                   ),
-                ]),
+              ] else ...[
+                // ── Antar Orang & Antar Barang: lokasi ──
+                const FieldLabel('Lokasi Jemput', required: true),
+                LocationInput(
+                  controller: _pickupController,
+                  hint: 'Contoh: Kos Yaya, Limau Manis',
+                  isPickup: true,
+                  validator: _validatePickup,
+                  enabled: !_saving,
+                ),
+                const SizedBox(height: 18),
+                const FieldLabel('Tujuan', required: true),
+                LocationInput(
+                  controller: _destinationController,
+                  hint: 'Contoh: Perpustakaan Pusat UNAND',
+                  isPickup: false,
+                  validator: _validateDestination,
+                  enabled: !_saving,
+                ),
+                const SizedBox(height: 18),
+
+                // ── Antar Barang ──
+                if (_isItem) ...[
+                  const FieldLabel('Jenis/Kategori Barang', required: true),
+                  KomahDropdown(
+                    value: _category,
+                    items: [
+                      for (final c in ServiceCatalog.categories) c.name
+                    ],
+                    validator: _validateCategory,
+                    enabled: !_saving,
+                    onChanged: (v) => setState(() => _category = v),
+                  ),
+                  const SizedBox(height: 18),
+                  const FieldLabel('Berat (maks. 5 kg)', required: true),
+                  KomahTextField(
+                    controller: _weightController,
+                    hint: 'Masukkan berat (maks. 5 kg)',
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    validator: _validateWeight,
+                    enabled: !_saving,
+                  ),
+                  const SizedBox(height: 18),
+                  _photoSection(),
+                ],
+              ],
+
+              const SizedBox(height: 18),
+              FieldLabel(_isFood ? 'Catatan untuk Driver' : 'Catatan (opsional)'),
+              KomahTextField(
+                controller: _noteController,
+                hint: 'Tulis catatan kamu di sini...',
+                maxLines: 4,
+                maxLength: _isPerson ? 100 : 500,
+                enabled: !_saving,
               ),
             ],
           ),
+        ),
+        bottom: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // [FEEDBACK] Ringkasan error di atas tombol.
+            FormErrorSummary(visible: _showSummary),
+            PrimaryButton(
+              text: widget.editing ? 'Simpan Perubahan' : 'Lanjutkan',
+              icon: widget.editing ? null : Icons.arrow_forward_rounded,
+              isLoading: _saving,
+              onPressed: _submit,
+            ),
+          ],
         ),
       ),
     );

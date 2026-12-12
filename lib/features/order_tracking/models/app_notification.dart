@@ -4,6 +4,7 @@ enum NotificationType {
   tripStarted,
   driverArrived,
   orderCompleted,
+  orderCreated,
 }
 
 /// Model item notifikasi aplikasi KOMAH.

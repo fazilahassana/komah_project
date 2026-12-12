@@ -88,7 +88,10 @@ class AppRoutes {
   static Route<dynamic>? onGenerateRoute(RouteSettings settings) {
     switch (settings.name) {
       case selectService:
-        return _page<void>(const SelectServicePage(), settings);
+        return _page<void>(
+          SelectServicePage(initial: settings.arguments as String?),
+          settings,
+        );
 
       case register:
         // Mengembalikan String (email/HP) ke Login setelah berhasil daftar.

@@ -13,16 +13,16 @@ const DB_CONFIG = {
 const DB_NAME = 'komah';
 
 const app = express();
-app.use(cors());                          // izinkan Flutter Web (Chrome)
+app.use(cors());
 app.use(express.json({ limit: '10mb' })); // foto dikirim base64 di dalam JSON
 
-let pool; // dibuat saat server start
+let pool;
 
 const SERVICES = ['Antar Orang', 'Antar Makanan', 'Antar Barang'];
 const CANCELLABLE = ['waiting', 'driver_found', 'driver_on_the_way'];
 const FLOW = ['waiting', 'driver_found', 'driver_on_the_way', 'in_progress', 'done'];
+const MAX_WEIGHT = 5;
 
-// Baris database (snake_case) -> JSON untuk Flutter (camelCase).
 function toJson(r) {
   return {
     id: r.id,
@@ -37,6 +37,7 @@ function toJson(r) {
     menu: r.menu,
     foodEstimate: r.food_estimate,
     itemCategory: r.item_category,
+    weightKg: r.weight_kg === null ? null : Number(r.weight_kg),
     photo: r.photo,
     status: r.status,
     cancelReason: r.cancel_reason,
@@ -47,31 +48,18 @@ function toJson(r) {
 
 const str = (v) => (typeof v === 'string' ? v.trim() : '');
 
-// ── Auth: normalisasi & validasi (sama dengan di aplikasi) ──
-function normalizeIdentifier(raw) {
-  let v = String(raw || '').trim().toLowerCase();
-  if (v.includes('@')) return v;
-  v = v.replace(/[\s\-+]/g, '');
-  if (v.startsWith('62')) v = '0' + v.substring(2);
-  return v;
-}
-const EMAIL_RE = /^[\w.\-+]+@[\w\-]+(\.[\w\-]+)+$/;
-const PHONE_RE = /^(08|62)\d{8,11}$/;
-const isValidIdentifier = (raw) =>
-  EMAIL_RE.test(raw) || PHONE_RE.test(raw.replace(/[\s\-+]/g, ''));
-const isValidPassword = (p) =>
-  p.length >= 8 && /[A-Za-z]/.test(p) && /\d/.test(p);
-
 // [VALIDATION] Validasi di server, aturannya berbeda per layanan.
 function validateOrder(b) {
   if (!SERVICES.includes(b.service)) return 'Layanan tidak dikenal.';
   const pickup = str(b.pickup);
   const destination = str(b.destination);
+  const note = str(b.note);
 
   if (b.service === 'Antar Makanan') {
     if (!str(b.canteen)) return 'Kantin wajib dipilih.';
     if (!destination) return 'Lokasi pengantaran wajib diisi.';
     if (!str(b.menu)) return 'Menu wajib dipilih.';
+    if (note.length > 500) return 'Catatan maksimal 500 karakter.';
     return null;
   }
 
@@ -80,8 +68,23 @@ function validateOrder(b) {
   if (pickup.toLowerCase() === destination.toLowerCase()) {
     return 'Tujuan tidak boleh sama dengan lokasi jemput.';
   }
+
+  if (b.service === 'Antar Orang') {
+    const p = b.passengers === undefined || b.passengers === null ? 1 : Number(b.passengers);
+    if (!Number.isInteger(p) || p < 1) return 'Jumlah penumpang tidak valid.';
+    if (p > 1) return 'Hanya 1 penumpang untuk tiap motor, ya.';
+    if (note.length > 100) return 'Catatan maksimal 100 karakter.';
+  }
+
   if (b.service === 'Antar Barang') {
     if (!str(b.itemCategory)) return 'Jenis barang wajib dipilih.';
+    // Berat divalidasi jika dikirim. Layar baru (R4) akan mewajibkannya.
+    if (b.weightKg !== undefined && b.weightKg !== null) {
+      const w = Number(b.weightKg);
+      if (!(w > 0)) return 'Berat tidak valid.';
+      if (w > MAX_WEIGHT) return 'Berat maksimal 5 kg, ya.';
+    }
+    if (note.length > 500) return 'Catatan maksimal 500 karakter.';
     if (b.photo && String(b.photo).length > 7_000_000) return 'Foto terlalu besar.';
   }
   return null;
@@ -91,20 +94,23 @@ function validateOrder(b) {
 function fields(b) {
   const food = b.service === 'Antar Makanan';
   const item = b.service === 'Antar Barang';
+  const person = b.service === 'Antar Orang';
+  const hasWeight = item && b.weightKg !== undefined && b.weightKg !== null;
   return {
     service: b.service,
     pickup: food ? str(b.canteen) : str(b.pickup),
     destination: str(b.destination),
+    passengers: person ? Number(b.passengers ?? 1) : 1,
     note: str(b.note),
     canteen: food ? str(b.canteen) : null,
     menu: food ? str(b.menu) : null,
     foodEstimate: food ? Math.max(0, Number(b.foodEstimate) || 0) : 0,
     itemCategory: item ? str(b.itemCategory) : null,
+    weightKg: hasWeight ? Number(b.weightKg) : null,
     photo: item && b.photo ? String(b.photo) : null,
   };
 }
 
-// Bungkus handler async agar error masuk ke satu penanganan.
 const wrap = (fn) => (req, res) =>
   fn(req, res).catch((err) => {
     console.error(err);
@@ -130,15 +136,15 @@ app.post('/orders', wrap(async (req, res) => {
     const [result] = await conn.execute(
       `INSERT INTO orders
         (user_id, service, pickup, destination, passengers, note,
-         canteen, menu, food_estimate, item_category, photo,
+         canteen, menu, food_estimate, item_category, weight_kg, photo,
          status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, 'waiting', ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'waiting', ?, ?)`,
       [
-        str(req.body.userId) || null, f.service, f.pickup, f.destination, f.note,
-        f.canteen, f.menu, f.foodEstimate, f.itemCategory, f.photo, now, now,
+        str(req.body.userId) || null, f.service, f.pickup, f.destination,
+        f.passengers, f.note, f.canteen, f.menu, f.foodEstimate,
+        f.itemCategory, f.weightKg, f.photo, now, now,
       ]
     );
-    // Nomor otomatis dari server: id 1 -> #KMH00123, id 2 -> #KMH00124, ...
     const number = '#KMH' + String(122 + result.insertId).padStart(5, '0');
     await conn.execute('UPDATE orders SET order_number = ? WHERE id = ?', [
       number,
@@ -187,12 +193,14 @@ app.put('/orders/:id', wrap(async (req, res) => {
 
   const f = fields(body);
   await pool.execute(
-    `UPDATE orders SET pickup = ?, destination = ?, note = ?, canteen = ?, menu = ?,
-            food_estimate = ?, item_category = ?, photo = ?, updated_at = ?
+    `UPDATE orders SET pickup = ?, destination = ?, passengers = ?, note = ?,
+            canteen = ?, menu = ?, food_estimate = ?, item_category = ?,
+            weight_kg = ?, photo = ?, updated_at = ?
       WHERE id = ?`,
     [
-      f.pickup, f.destination, f.note, f.canteen, f.menu,
-      f.foodEstimate, f.itemCategory, f.photo, new Date().toISOString(), row.id,
+      f.pickup, f.destination, f.passengers, f.note, f.canteen, f.menu,
+      f.foodEstimate, f.itemCategory, f.weightKg, f.photo,
+      new Date().toISOString(), row.id,
     ]
   );
   res.json(toJson(await byId(row.id)));
@@ -229,13 +237,26 @@ app.patch('/orders/:id/advance', wrap(async (req, res) => {
   res.json(toJson(await byId(row.id)));
 }));
 
-// ── POST /auth/register : daftar akun ──
+// ── Auth: normalisasi & validasi ──
+function normalizeIdentifier(raw) {
+  let v = String(raw || '').trim().toLowerCase();
+  if (v.includes('@')) return v;
+  v = v.replace(/[\s\-+]/g, '');
+  if (v.startsWith('62')) v = '0' + v.substring(2);
+  return v;
+}
+const EMAIL_RE = /^[\w.\-+]+@[\w\-]+(\.[\w\-]+)+$/;
+const PHONE_RE = /^(08|62)\d{8,11}$/;
+const isValidIdentifier = (raw) =>
+  EMAIL_RE.test(raw) || PHONE_RE.test(raw.replace(/[\s\-+]/g, ''));
+const isValidPassword = (p) => p.length >= 8 && /[A-Za-z]/.test(p) && /\d/.test(p);
+
+// ── POST /auth/register ──
 app.post('/auth/register', wrap(async (req, res) => {
   const name = str(req.body.name);
   const raw = str(req.body.identifier);
   const password = String(req.body.password || '');
 
-  // [VALIDATION] Validasi di server.
   if (name.length < 3 || !/^[a-zA-Z\s.'\-]+$/.test(name)) {
     return res.status(400).json({ message: 'Nama minimal 3 karakter dan hanya berisi huruf.' });
   }
@@ -254,7 +275,7 @@ app.post('/auth/register', wrap(async (req, res) => {
     });
   }
 
-  const hash = await bcrypt.hash(password, 10); // kata sandi tidak disimpan polos
+  const hash = await bcrypt.hash(password, 10);
   const [r] = await pool.execute(
     'INSERT INTO users (name, identifier, password_hash, created_at) VALUES (?, ?, ?, ?)',
     [name, identifier, hash, new Date().toISOString()]
@@ -262,14 +283,13 @@ app.post('/auth/register', wrap(async (req, res) => {
   res.status(201).json({ id: r.insertId, name, identifier });
 }));
 
-// ── POST /auth/login : masuk ──
+// ── POST /auth/login ──
 app.post('/auth/login', wrap(async (req, res) => {
   const identifier = normalizeIdentifier(req.body.identifier);
   const password = String(req.body.password || '');
 
   const [rows] = await pool.execute('SELECT * FROM users WHERE identifier = ?', [identifier]);
   const user = rows[0];
-  // Pesan sama untuk akun tidak ada dan sandi salah (tidak membocorkan akun).
   if (!user || !(await bcrypt.compare(password, user.password_hash))) {
     return res.status(401).json({ message: 'Email/nomor HP atau kata sandi salah.' });
   }
@@ -278,17 +298,14 @@ app.post('/auth/login', wrap(async (req, res) => {
 
 // ── Siapkan database dan tabel, lalu jalankan server ──
 async function start() {
-  // 1) Buat database jika belum ada.
   const boot = await mysql.createConnection(DB_CONFIG);
   await boot.query(
     `CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`
   );
   await boot.end();
 
-  // 2) Pool koneksi ke database komah.
   pool = mysql.createPool({ ...DB_CONFIG, database: DB_NAME, connectionLimit: 10 });
 
-  // 3) Buat tabel jika belum ada.
   await pool.query(`
     CREATE TABLE IF NOT EXISTS orders (
       id            INT AUTO_INCREMENT PRIMARY KEY,
@@ -303,6 +320,7 @@ async function start() {
       menu          VARCHAR(255),
       food_estimate INT          NOT NULL DEFAULT 0,
       item_category VARCHAR(100),
+      weight_kg     DOUBLE NULL,
       photo         LONGTEXT,
       status        VARCHAR(30)  NOT NULL DEFAULT 'waiting',
       cancel_reason VARCHAR(255),
@@ -312,7 +330,14 @@ async function start() {
     ) CHARACTER SET utf8mb4
   `);
 
-    // Tabel akun pengguna.
+  // Migrasi untuk tabel lama: tambah kolom weight_kg bila belum ada.
+  try {
+    await pool.query('ALTER TABLE orders ADD COLUMN weight_kg DOUBLE NULL');
+    console.log('Kolom weight_kg ditambahkan.');
+  } catch (e) {
+    if (e.errno !== 1060) throw e; // 1060 = kolom sudah ada, abaikan
+  }
+
   await pool.query(`
     CREATE TABLE IF NOT EXISTS users (
       id            INT AUTO_INCREMENT PRIMARY KEY,
@@ -323,7 +348,7 @@ async function start() {
     ) CHARACTER SET utf8mb4
   `);
 
-  // Akun contoh (hanya dibuat jika belum ada): yaya@komah.com & 081234567890.
+  // Akun contoh (dibuat jika belum ada): yaya@komah.com & 081234567890.
   const demoHash = await bcrypt.hash('komah123', 10);
   for (const id of ['yaya@komah.com', '081234567890']) {
     const [e] = await pool.execute('SELECT id FROM users WHERE identifier = ?', [id]);
@@ -334,7 +359,7 @@ async function start() {
       );
     }
   }
-  
+
   const PORT = 3000;
   app.listen(PORT, () =>
     console.log(`KOMah API (MySQL) berjalan di http://localhost:${PORT}`)

@@ -57,14 +57,41 @@ class AppColors {
   static const Color primaryGradientMiddle = Color(0xFFFF8E54);
   static const Color primaryGradientEnd = Color(0xFFFEB04E);
 
-    // ── KOMAH Modul 1 ──
-  static const Color primary = Color(0xFFFF6433);       // oranye solid (ikon, stepper)
-  static const Color textPrimary = Color(0xFF1E1B4B);   // judul & nilai (navy)
-  static const Color textSecondary = Color(0xFF6B7280); // subjudul & label
-  static const Color softPurple = Color(0xFFF1EFFC);    // kotak info & kartu nomor
-  static const Color softOrange = Color(0xFFFFF1E8);    // latar ikon/ilustrasi
-  static const Color cardBorder = Color(0xFFE8E6F3);    // border kartu & field
-  static const Color error = Color(0xFFD93025);         // pesan validasi
+  // ── KOMah Design System (diambil dari file desain) ──
+  static const Color navy = Color(0xFF1E1B4B);
+  static const Color gray = Color(0xFF7A7A8C);
+  static const Color border = Color(0xFFD9D9E3);
+  static const Color orange = Color(0xFFF5883F);
+  static const Color purple = Color(0xFF3B2A8C);
+  static const Color peach = Color(0xFFFDE3D0);
+  static const Color bgTint = Color(0xFFFFF9F5);
+  static const Color infoBg = Color(0xFFEEEAFB);
+  static const Color success = Color(0xFF22A06B);
+  static const Color successSurface = Color(0xFFE2F5EB);
+  static const Color errorRed = Color(0xFFE5484D);
+  static const Color errorSurface = Color(0xFFFDE7E8);
+  static const Color disabled = Color(0xFFD9D9D9);
+  static const Color disabledText = Color(0xFF8A8A8A);
+  static const Color stepOff = Color(0xFFB8B3C8);
+
+  static const LinearGradient headerGradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFF411F99), Color(0xFF672DD0)],
+  );
+
+  static const LinearGradient buttonGradient = LinearGradient(
+    colors: [Color(0xFFF28C55), Color(0xFFF5B04C)],
+  );
+
+  // Nama lama dipertahankan agar layar yang sudah ada tetap jalan.
+  static const Color primary = orange;
+  static const Color textPrimary = navy;
+  static const Color textSecondary = gray;
+  static const Color softPurple = infoBg;
+  static const Color softOrange = peach;
+  static const Color cardBorder = border;
+  static const Color error = errorRed;
 
   // Button shadow
   static const Color buttonShadow = Color(0xFFFF7F57);

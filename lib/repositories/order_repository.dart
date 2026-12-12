@@ -77,16 +77,18 @@ class OrderRepository {
     throw ApiException(msg);
   }
 
-  Map<String, dynamic> _body(Order o) => {
+   Map<String, dynamic> _body(Order o) => {
         'userId': AuthRepository.instance.currentUser?.identifier,
         'service': o.service,
         'pickup': o.pickup,
         'destination': o.destination,
+        'passengers': o.passengers,
         'note': o.note,
         'canteen': o.canteen,
         'menu': o.menu,
         'foodEstimate': o.foodEstimate,
         'itemCategory': o.itemCategory,
+        'weightKg': o.weightKg,
         'photo': o.photo == null ? null : base64Encode(o.photo!),
       };
 

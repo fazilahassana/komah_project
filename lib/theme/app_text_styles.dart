@@ -90,76 +90,47 @@ class AppTextStyles {
     color: AppColors.accent,
   );
 
-  // ── KOMAH Modul 1 (Plus Jakarta Sans, sesuai design system) ──
-  static TextStyle screenTitle = GoogleFonts.plusJakartaSans(
-    fontWeight: FontWeight.w800,
-    fontSize: 24,
-    color: AppColors.textPrimary,
-  );
+    // ── KOMah Design System (Poppins) ──
+  static TextStyle headerTitle = GoogleFonts.poppins(
+      fontWeight: FontWeight.w700, fontSize: 26, height: 1.2, color: AppColors.white);
 
-  static TextStyle screenSubtitle = GoogleFonts.plusJakartaSans(
-    fontWeight: FontWeight.w400,
-    fontSize: 14,
-    height: 1.5,
-    color: AppColors.textSecondary,
-  );
+  static TextStyle headerSubtitle = GoogleFonts.poppins(
+      fontWeight: FontWeight.w400, fontSize: 14, color: AppColors.white);
 
-  static TextStyle fieldLabel = GoogleFonts.plusJakartaSans(
+  static TextStyle sectionTitle = GoogleFonts.poppins(
+      fontWeight: FontWeight.w600, fontSize: 18, color: AppColors.navy);
+
+  static TextStyle screenTitle = GoogleFonts.poppins(
+      fontWeight: FontWeight.w700, fontSize: 24, color: AppColors.navy);
+
+  static TextStyle screenSubtitle = GoogleFonts.poppins(
+      fontWeight: FontWeight.w400, fontSize: 13, height: 1.5, color: AppColors.gray);
+
+  static TextStyle fieldLabel = GoogleFonts.poppins(
+      fontWeight: FontWeight.w500, fontSize: 14, color: AppColors.navy);
+
+  static TextStyle cardTitle = GoogleFonts.poppins(
+      fontWeight: FontWeight.w600, fontSize: 16, color: AppColors.navy);
+
+  static TextStyle detailLabel = GoogleFonts.poppins(
+      fontWeight: FontWeight.w400, fontSize: 12, color: AppColors.gray);
+
+  static TextStyle detailValue = GoogleFonts.poppins(
+      fontWeight: FontWeight.w600, fontSize: 15, color: AppColors.navy);
+
+  static TextStyle buttonText = GoogleFonts.poppins(
+      fontWeight: FontWeight.w600, fontSize: 16, color: AppColors.white);
+
+  static TextStyle errorText = GoogleFonts.poppins(
+      fontWeight: FontWeight.w400, fontSize: 12, color: AppColors.errorRed);
+
+    // Gaya teks tombol milik komponen tim (dipakai GradientButton).
+  static TextStyle kmButton = GoogleFonts.poppins(
     fontWeight: FontWeight.w600,
-    fontSize: 14,
-    color: AppColors.textPrimary,
-  );
-
-  static TextStyle cardTitle = GoogleFonts.plusJakartaSans(
-    fontWeight: FontWeight.w700,
-    fontSize: 16,
-    color: AppColors.textPrimary,
-  );
-
-  static TextStyle detailLabel = GoogleFonts.plusJakartaSans(
-    fontWeight: FontWeight.w400,
-    fontSize: 12,
-    color: AppColors.textSecondary,
-  );
-
-  static TextStyle detailValue = GoogleFonts.plusJakartaSans(
-    fontWeight: FontWeight.w700,
-    fontSize: 15,
-    color: AppColors.textPrimary,
-  );
-
-  static TextStyle buttonText = GoogleFonts.plusJakartaSans(
-    fontWeight: FontWeight.w700,
-    fontSize: 18,
-    color: AppColors.white,
-  );
-
-  static TextStyle errorText = GoogleFonts.plusJakartaSans(
-    fontWeight: FontWeight.w500,
-    fontSize: 12,
-    color: AppColors.error,
-  );
-
-  // ── KOMah: Alamat Favorit (Plus Jakarta Sans) ──
-  static TextStyle kmTitle = GoogleFonts.plusJakartaSans(
-    fontWeight: FontWeight.w800,
-    fontSize: 26,
-    color: AppColors.kmNavy,
-  );
-
-  static TextStyle kmBody = GoogleFonts.plusJakartaSans(
-    fontWeight: FontWeight.w400,
-    fontSize: 13,
-    height: 1.4,
-    color: AppColors.kmGrey,
-  );
-
-  static TextStyle kmButton = GoogleFonts.plusJakartaSans(
-    fontWeight: FontWeight.w700,
     fontSize: 16,
     color: AppColors.white,
   );
-
+  
   /// Helper gaya teks serbaya untuk layar Alamat Favorit.
   static TextStyle km({
     double size = 14,

@@ -35,20 +35,28 @@ extension OrderProgressLabel on OrderProgress {
   }
 }
 
+// Satu baris rincian tarif. amount negatif = potongan.
+class CostLine {
+  const CostLine(this.label, this.amount);
+  final String label;
+  final int amount;
+}
+
 // [MODEL] Data pesanan. Immutable: perubahan lewat copyWith.
 class Order {
   final int? id;
   final String service;
   final String pickup; // Orang/Barang: lokasi jemput. Makanan: nama kantin
   final String destination; // tujuan / lokasi pengantaran
-  final int passengers; // Antar Orang: tetap 1
+  final int passengers; // Antar Orang: harus 1
   final String note;
 
   // Field khusus layanan (null jika tidak relevan)
   final String? canteen; // Antar Makanan
   final String? menu; // Antar Makanan
-  final int foodEstimate; // Antar Makanan: perkiraan talangan
+  final int foodEstimate; // Antar Makanan: perkiraan harga makanan
   final String? itemCategory; // Antar Barang
+  final double? weightKg; // Antar Barang: maks 5 kg
   final Uint8List? photo; // Antar Barang: foto opsional
 
   final String? orderNumber;
@@ -68,6 +76,7 @@ class Order {
     this.menu,
     this.foodEstimate = 0,
     this.itemCategory,
+    this.weightKg,
     this.photo,
     this.orderNumber,
     this.createdAt,
@@ -89,9 +98,23 @@ class Order {
       progress == OrderProgress.driverFound ||
       progress == OrderProgress.driverOnTheWay;
 
-  // Biaya (statis): ongkos + talangan makanan.
+  // ── Tarif (statis, sesuai desain "Estimasi tarif") ──
   int get fare => ServiceCatalog.baseFare(service);
-  int get total => fare + foodEstimate;
+  int get serviceFee => ServiceCatalog.serviceFee;
+  int get weightFee => isItem ? ServiceCatalog.weightFee : 0;
+  int get discount => ServiceCatalog.discount;
+
+  int get total =>
+      fare + serviceFee + weightFee + foodEstimate - discount;
+
+  // Baris rincian tarif untuk layar Konfirmasi, Detail, dan Riwayat.
+  List<CostLine> get costLines => [
+        CostLine('Ongkos Antar', fare),
+        CostLine('Biaya Layanan', serviceFee),
+        if (isItem) CostLine('Biaya Berat/Ukuran', weightFee),
+        if (isFood) CostLine('Perkiraan Harga Makanan', foodEstimate),
+        CostLine('Diskon ANAKKOS', -discount),
+      ];
 
   // [API] Membuat Order dari JSON server.
   factory Order.fromJson(Map<String, dynamic> j) {
@@ -107,6 +130,7 @@ class Order {
       menu: j['menu'] as String?,
       foodEstimate: (j['foodEstimate'] as num?)?.toInt() ?? 0,
       itemCategory: j['itemCategory'] as String?,
+      weightKg: (j['weightKg'] as num?)?.toDouble(),
       photo: (photo == null || photo.isEmpty) ? null : base64Decode(photo),
       orderNumber: j['orderNumber'] as String?,
       createdAt: DateTime.tryParse(j['createdAt'] ?? '')?.toLocal(),
@@ -120,11 +144,13 @@ class Order {
     int? id,
     String? pickup,
     String? destination,
+    int? passengers,
     String? note,
     String? canteen,
     String? menu,
     int? foodEstimate,
     String? itemCategory,
+    double? weightKg,
     Uint8List? photo,
     String? orderNumber,
     DateTime? createdAt,
@@ -137,12 +163,13 @@ class Order {
       service: service,
       pickup: pickup ?? this.pickup,
       destination: destination ?? this.destination,
-      passengers: passengers,
+      passengers: passengers ?? this.passengers,
       note: note ?? this.note,
       canteen: canteen ?? this.canteen,
       menu: menu ?? this.menu,
       foodEstimate: foodEstimate ?? this.foodEstimate,
       itemCategory: itemCategory ?? this.itemCategory,
+      weightKg: weightKg ?? this.weightKg,
       photo: photo ?? this.photo,
       orderNumber: orderNumber ?? this.orderNumber,
       createdAt: createdAt ?? this.createdAt,
@@ -164,10 +191,17 @@ class Order {
     final mm = d.minute.toString().padLeft(2, '0');
     return '${d.day} ${months[d.month - 1]} ${d.year}, $hh.$mm';
   }
+
+  // Berat tanpa ".0" yang tidak perlu: 3.0 -> "3", 2.5 -> "2,5".
+  String get weightLabel {
+    final w = weightKg;
+    if (w == null) return '-';
+    final s = w == w.roundToDouble() ? w.toInt().toString() : w.toString();
+    return '${s.replaceAll('.', ',')} kg';
+  }
 }
 
 // Di luar class agar bisa dipanggil dari factory fromJson.
-// Mengubah teks status dari server menjadi enum OrderProgress.
 OrderProgress _progressFromApi(String? s) {
   switch (s) {
     case 'driver_found':

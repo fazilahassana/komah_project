@@ -1,22 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../data/service_catalog.dart';
 import '../models/order.dart';
 import '../routes/app_routes.dart';
 import '../theme/app_colors.dart';
-import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
-import '../widgets/gradient_button.dart';
 import '../widgets/info_banner.dart';
-import '../widgets/order_rows.dart';
-import '../widgets/step_indicator.dart';
+import '../widgets/komah_header_page.dart';
+import '../widgets/order_summary.dart';
+import '../widgets/primary_button.dart';
 
 // Hanya menampilkan hasil -> StatelessWidget.
 class OrderSuccessPage extends StatelessWidget {
   const OrderSuccessPage({super.key, required this.order});
 
-  // [NAVIGATION/RESULT] Order lengkap dengan nomor pesanan dari Processing.
+  // [NAVIGATION/RESULT] Order lengkap dengan nomor pesanan dari Memproses.
   final Order order;
 
   // [INPUT/EVENT] Salin nomor pesanan.
@@ -53,166 +51,95 @@ class OrderSuccessPage extends StatelessWidget {
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) _home(context);
       },
-      child: Scaffold(
-        backgroundColor: AppColors.background,
-        body: SafeArea(
-          child: Column(
-            children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.screenHorizontalPadding,
-                    vertical: AppSpacing.lg,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Center(child: StepIndicator(currentStep: 4)),
-                      const SizedBox(height: AppSpacing.xl),
-                      Center(
-                        child: Stack(clipBehavior: Clip.none, children: [
-                          Container(
-                            width: 150,
-                            height: 150,
-                            decoration: const BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: AppColors.softOrange),
-                            child: Icon(serviceIcon(order.service),
-                                size: 76, color: AppColors.primary),
-                          ),
-                          Positioned(
-                            right: 4,
-                            top: 4,
-                            child: Container(
-                              width: 36,
-                              height: 36,
-                              decoration: const BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: AppColors.brandPurple),
-                              child: const Icon(Icons.check,
-                                  color: AppColors.white, size: 22),
-                            ),
-                          ),
-                        ]),
-                      ),
-                      const SizedBox(height: AppSpacing.xl),
-                      // [FEEDBACK] Pesan berhasil.
-                      Center(
-                        child: Text('Pesanan Berhasil Dibuat!',
-                            style: AppTextStyles.screenTitle
-                                .copyWith(fontSize: 22)),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Center(
-                        child: Text(
-                          'Pesananmu sudah dibuat dan sedang\nmenunggu driver yang tersedia.',
-                          textAlign: TextAlign.center,
-                          style: AppTextStyles.screenSubtitle,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.xl),
-
-                      // [RESULT] Nomor pesanan hasil repository.
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(AppSpacing.lg),
-                        decoration: BoxDecoration(
-                          color: AppColors.softPurple,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Row(children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('NOMOR PESANAN',
-                                    style: AppTextStyles.detailLabel),
-                                Text(order.orderNumber ?? '-',
-                                    style: AppTextStyles.screenTitle
-                                        .copyWith(fontSize: 22)),
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.copy_rounded,
-                                color: AppColors.brandPurple),
-                            onPressed: () => _copy(context),
-                          ),
-                        ]),
-                      ),
-                      const SizedBox(height: AppSpacing.xl),
-
-                      Text('Detail Pesanan', style: AppTextStyles.cardTitle),
-                      OrderDetailLayananRow(order: order),
-                      OrderRows(order: order),
-                      const SizedBox(height: AppSpacing.md),
-                      const InfoBanner(
-                        text: 'Driver terdekat di area kampus sedang '
-                            'diberitahu tentang pesananmu.',
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.screenHorizontalPadding,
-                  AppSpacing.sm,
-                  AppSpacing.screenHorizontalPadding,
-                  AppSpacing.lg,
-                ),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  GradientButton(
-                    text: 'Kembali ke Beranda',
-                    textStyle: AppTextStyles.buttonText,
-                    icon: Icons.arrow_forward_rounded,
-                    onPressed: () => _home(context),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: TextButton(
-                      style: TextButton.styleFrom(
-                          backgroundColor: AppColors.softPurple,
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16))),
-                      onPressed: () => _orders(context),
-                      child: Text('Lihat Pesanan Saya',
-                          style: AppTextStyles.fieldLabel
-                              .copyWith(color: AppColors.brandPurple)),
-                    ),
-                  ),
-                ]),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Baris "Layanan" di atas rincian.
-class OrderDetailLayananRow extends StatelessWidget {
-  const OrderDetailLayananRow({super.key, required this.order});
-  final Order order;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.md),
-      child: Row(children: [
-        Icon(serviceIcon(order.service), color: AppColors.primary, size: 22),
-        const SizedBox(width: AppSpacing.md),
-        Column(
+      child: KomahHeaderPage(
+        title: 'Pesanan berhasil dibuat!',
+        subtitle: 'Pesananmu sudah dibuat dan menunggu driver.',
+        showBack: false,
+        body: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Layanan', style: AppTextStyles.detailLabel),
-            Text(order.service, style: AppTextStyles.detailValue),
+            // ── [RESULT] Nomor pesanan hasil server ──
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.infoBg,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: const BoxDecoration(
+                        color: AppColors.success, shape: BoxShape.circle),
+                    child: const Icon(Icons.check, color: AppColors.white),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Nomor pesanan',
+                            style: AppTextStyles.detailLabel),
+                        Text(order.orderNumber ?? '-',
+                            style: AppTextStyles.screenTitle
+                                .copyWith(fontSize: 22)),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Salin',
+                    icon: const Icon(Icons.copy_rounded,
+                        color: AppColors.purple),
+                    onPressed: () => _copy(context),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            RouteCard(order: order, dateLabel: 'Hari ini'),
+            const SizedBox(height: 8),
+            SummaryRow(label: 'Layanan', value: order.service),
+            SummaryRow(label: 'Detail', value: orderDetailText(order)),
+            OrderPhoto(order: order),
+            SummaryRow(
+                label: 'Catatan',
+                value: order.note.isEmpty ? '-' : order.note),
+            SummaryRow(label: 'Total', value: rp(order.total)),
+            const SizedBox(height: 12),
+            const InfoBanner(
+              text: 'Driver terdekat di area kampus sedang diberi tahu '
+                  'tentang pesananmu.',
+            ),
           ],
         ),
-      ]),
+        bottom: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PrimaryButton(
+              text: 'Kembali ke Beranda',
+              onPressed: () => _home(context),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: TextButton(
+                style: TextButton.styleFrom(
+                  backgroundColor: AppColors.infoBg,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(24)),
+                ),
+                onPressed: () => _orders(context),
+                child: Text('Lihat Pesanan Saya',
+                    style: AppTextStyles.fieldLabel
+                        .copyWith(color: AppColors.purple)),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

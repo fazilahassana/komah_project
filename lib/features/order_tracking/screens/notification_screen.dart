@@ -9,6 +9,8 @@ import 'package:komah_project/features/order_tracking/screens/order_tracking_scr
 import 'package:komah_project/features/order_tracking/widgets/empty_state.dart';
 import 'package:komah_project/features/order_tracking/widgets/notification_item.dart';
 import 'package:komah_project/features/order_tracking/widgets/notification_section_label.dart';
+import 'package:komah_project/repositories/order_repository.dart';
+import 'package:komah_project/routes/app_routes.dart';
 import 'package:provider/provider.dart';
 
 /// Layar 15 - Daftar Notifikasi dan State Kosong.
@@ -26,11 +28,37 @@ class NotificationScreen extends StatelessWidget {
         return Icons.arrow_circle_right_outlined;
       case NotificationType.orderCompleted:
         return Icons.chat_bubble_outline_rounded;
+      case NotificationType.orderCreated:
+        return Icons.receipt_long_outlined;
     }
   }
 
-  void _handleItemTap(BuildContext context, AppNotification item) {
+    Future<void> _handleItemTap(
+      BuildContext context, AppNotification item) async {
     context.read<NotificationProvider>().markAsRead(item.id);
+
+    // Notifikasi Modul Pemesanan -> buka detail pesanan.
+    if (item.type == NotificationType.orderCreated) {
+      final repo = OrderRepository();
+      var matches = repo.orders.where((o) => '${o.id}' == item.orderId);
+      if (matches.isEmpty) {
+        try {
+          await repo.loadOrders();
+        } catch (_) {}
+        matches = repo.orders.where((o) => '${o.id}' == item.orderId);
+      }
+      if (!context.mounted) return;
+      if (matches.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Pesanan tidak ditemukan.')),
+        );
+        return;
+      }
+      Navigator.pushNamed(context, AppRoutes.orderDetail,
+          arguments: matches.first);
+      return;
+    }
+
     context.read<OrderProvider>().selectOrder(item.orderId);
     if (item.type == NotificationType.orderCompleted) {
       Navigator.pushNamed(context, OrderCompletedScreen.routeName);

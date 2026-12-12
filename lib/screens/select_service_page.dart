@@ -3,14 +3,17 @@ import 'package:flutter/material.dart';
 import '../data/service_catalog.dart';
 import '../routes/app_routes.dart';
 import '../theme/app_colors.dart';
-import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
-import '../widgets/gradient_button.dart';
 import '../widgets/info_banner.dart';
+import '../widgets/komah_header_page.dart';
+import '../widgets/primary_button.dart';
 
 // [STATE] StatefulWidget karena pilihan layanan berubah saat kartu ditekan.
 class SelectServicePage extends StatefulWidget {
-  const SelectServicePage({super.key});
+  // initial: layanan yang sudah terpilih (dari kartu layanan di Beranda).
+  const SelectServicePage({super.key, this.initial});
+
+  final String? initial;
 
   @override
   State<SelectServicePage> createState() => _SelectServicePageState();
@@ -19,8 +22,10 @@ class SelectServicePage extends StatefulWidget {
 class _SelectServicePageState extends State<SelectServicePage> {
   static const _services = ['Antar Orang', 'Antar Makanan', 'Antar Barang'];
 
-  // [STATE] Pilihan awal: Antar Orang.
-  String _selected = 'Antar Orang';
+  // [STATE] Pilihan awal: dari Beranda, atau Antar Orang.
+  late String _selected = _services.contains(widget.initial)
+      ? widget.initial!
+      : 'Antar Orang';
 
   // [INPUT/EVENT] Tombol "Lanjutkan".
   void _continue() {
@@ -30,67 +35,31 @@ class _SelectServicePageState extends State<SelectServicePage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.screenHorizontalPadding,
-                  vertical: AppSpacing.lg,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    IconButton(
-                      padding: EdgeInsets.zero,
-                      alignment: Alignment.centerLeft,
-                      icon: const Icon(Icons.arrow_back,
-                          color: AppColors.textPrimary),
-                      onPressed: () => Navigator.pop(context),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    Text('Mau pesan apa?', style: AppTextStyles.screenTitle),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text('Pilih jenis layanan sesuai kebutuhan kamu.',
-                        style: AppTextStyles.screenSubtitle),
-                    const SizedBox(height: AppSpacing.xl),
-                    for (final s in _services) ...[
-                      _ServiceCard(
-                        service: s,
-                        selected: _selected == s,
-                        // [INPUT/EVENT] Memilih kartu -> setState.
-                        onTap: () => setState(() => _selected = s),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-                    const InfoBanner(
-                      text: 'Semua layanan menggunakan kendaraan motor '
-                          'untuk mobilitas di kampus.',
-                    ),
-                  ],
-                ),
-              ),
+    return KomahHeaderPage(
+      title: 'Mau pesan apa?',
+      subtitle: 'Pilih yang kamu butuhkan, ya.',
+      step: 1,
+      totalSteps: 3,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Pilih layanan kamu',
+              style: AppTextStyles.sectionTitle.copyWith(fontSize: 16)),
+          const SizedBox(height: 14),
+          for (final s in _services) ...[
+            _ServiceCard(
+              service: s,
+              selected: _selected == s,
+              // [INPUT/EVENT] Memilih kartu -> setState.
+              onTap: () => setState(() => _selected = s),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.screenHorizontalPadding,
-                AppSpacing.sm,
-                AppSpacing.screenHorizontalPadding,
-                AppSpacing.lg,
-              ),
-              child: GradientButton(
-                text: 'Lanjutkan',
-                textStyle: AppTextStyles.buttonText,
-                icon: Icons.arrow_forward_rounded,
-                onPressed: _continue,
-              ),
-            ),
+            const SizedBox(height: 12),
           ],
-        ),
+          const SizedBox(height: 4),
+          const InfoBanner(text: 'Semua layanan menggunakan kendaraan motor'),
+        ],
       ),
+      bottom: PrimaryButton(text: 'Lanjutkan', onPressed: _continue),
     );
   }
 }
@@ -110,58 +79,67 @@ class _ServiceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(12),
       child: Container(
-        padding: const EdgeInsets.all(AppSpacing.md),
+        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: AppColors.white,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           // [STATE] Border oranye = kartu terpilih.
           border: Border.all(
-            color: selected ? AppColors.primary : AppColors.cardBorder,
+            color: selected ? AppColors.orange : AppColors.border,
             width: selected ? 1.5 : 1,
           ),
         ),
-        child: Row(children: [
-          Container(
-            width: 80,
-            height: 80,
-            decoration: BoxDecoration(
-              color: AppColors.softOrange,
-              borderRadius: BorderRadius.circular(14),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: AppColors.peach,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(serviceIcon(service),
+                  size: 24, color: AppColors.purple),
             ),
-            child: Icon(serviceIcon(service),
-                size: 36, color: AppColors.primary),
-          ),
-          const SizedBox(width: AppSpacing.lg),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(service, style: AppTextStyles.cardTitle),
-                const SizedBox(height: AppSpacing.xs),
-                Text(serviceDescription(service),
-                    style: AppTextStyles.detailLabel
-                        .copyWith(fontSize: 12, height: 1.5)),
-              ],
-            ),
-          ),
-          Container(
-            width: 24,
-            height: 24,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: selected ? AppColors.primary : Colors.transparent,
-              border: Border.all(
-                color: selected ? AppColors.primary : AppColors.cardBorder,
-                width: 2,
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(service,
+                      style: AppTextStyles.cardTitle.copyWith(fontSize: 15)),
+                  const SizedBox(height: 2),
+                  Text(serviceDescription(service),
+                      style: AppTextStyles.detailLabel),
+                ],
               ),
             ),
-            child: selected
-                ? const Icon(Icons.check, size: 16, color: AppColors.white)
-                : null,
-          ),
-        ]),
+            // Radio: lingkaran dengan titik oranye saat dipilih.
+            Container(
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: selected ? AppColors.orange : AppColors.border,
+                  width: 2,
+                ),
+              ),
+              child: selected
+                  ? Center(
+                      child: Container(
+                        width: 10,
+                        height: 10,
+                        decoration: const BoxDecoration(
+                            color: AppColors.orange, shape: BoxShape.circle),
+                      ),
+                    )
+                  : null,
+            ),
+          ],
+        ),
       ),
     );
   }

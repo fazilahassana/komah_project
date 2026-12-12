@@ -1,23 +1,35 @@
 import 'package:flutter/material.dart';
+
 import '../models/order.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 
-/// Label status pesanan: oranye (aktif), hijau (selesai), merah (batal).
+/// Chip status pesanan. Warna selalu disertai label teks.
 class StatusBadge extends StatelessWidget {
   const StatusBadge({super.key, required this.progress});
   final OrderProgress progress;
 
   @override
   Widget build(BuildContext context) {
-    Color fg = AppColors.primary;
-    Color bg = AppColors.softOrange;
-    if (progress == OrderProgress.cancelled) {
-      fg = AppColors.error;
-      bg = AppColors.error.withValues(alpha: 0.1);
-    } else if (progress == OrderProgress.done) {
-      fg = const Color(0xFF1E8E4E);
-      bg = const Color(0xFFE6F6EC);
+    Color fg = AppColors.orange;
+    Color bg = AppColors.peach;
+    switch (progress) {
+      case OrderProgress.waiting:
+        break;
+      case OrderProgress.driverFound:
+      case OrderProgress.driverOnTheWay:
+      case OrderProgress.inProgress:
+        fg = AppColors.purple;
+        bg = AppColors.infoBg;
+        break;
+      case OrderProgress.done:
+        fg = AppColors.success;
+        bg = AppColors.successSurface;
+        break;
+      case OrderProgress.cancelled:
+        fg = AppColors.errorRed;
+        bg = AppColors.errorSurface;
+        break;
     }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../routes/app_routes.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
@@ -28,18 +29,19 @@ class AppBottomNav extends StatelessWidget {
   Widget build(BuildContext context) {
     const items = [
       (Icons.home_outlined, 'Beranda'),
-      (Icons.receipt_long_outlined, 'Pesanan'),
+      (Icons.assignment_outlined, 'Pesanan'),
       (Icons.chat_bubble_outline, 'Chat'),
-      (Icons.account_circle_outlined, 'Profil'),
+      (Icons.person_outline, 'Profil'),
     ];
     return Container(
       decoration: const BoxDecoration(
         color: AppColors.white,
-        border: Border(top: BorderSide(color: AppColors.cardBorder)),
+        border: Border(top: BorderSide(color: AppColors.border)),
       ),
       child: SafeArea(
+        top: false,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.only(top: 8, bottom: 6),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
@@ -48,20 +50,33 @@ class AppBottomNav extends StatelessWidget {
                   onTap: () => _tap(context, i),
                   child: Padding(
                     padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(items[i].$1,
+                            size: 24,
                             color: i == current
-                                ? AppColors.primary
-                                : AppColors.textPrimary),
+                                ? AppColors.orange
+                                : AppColors.gray),
+                        const SizedBox(height: 2),
                         Text(items[i].$2,
                             style: AppTextStyles.detailLabel.copyWith(
                                 fontSize: 11,
                                 color: i == current
-                                    ? AppColors.primary
-                                    : AppColors.textPrimary)),
+                                    ? AppColors.orange
+                                    : AppColors.gray)),
+                        const SizedBox(height: 3),
+                        Container(
+                          width: 4,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: i == current
+                                ? AppColors.orange
+                                : Colors.transparent,
+                          ),
+                        ),
                       ],
                     ),
                   ),

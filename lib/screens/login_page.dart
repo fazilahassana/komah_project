@@ -3,11 +3,10 @@ import '../repositories/auth_repository.dart';
 import '../routes/app_routes.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
-import '../theme/app_spacing.dart';
-import '../utils/validators.dart';
-import '../widgets/gradient_button.dart';
-import '../widgets/custom_text_field.dart';
-import '../widgets/komah_logo.dart';
+import '../utils/form_rules.dart';
+import '../widgets/info_banner.dart';
+import '../widgets/komah_inputs.dart';
+import '../widgets/primary_button.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -22,11 +21,13 @@ class _LoginPageState extends State<LoginPage> {
   final _passwordController = TextEditingController();
   final _authRepository = AuthRepository.instance;
 
-  bool _obscurePassword = true;
-
   // [STATE] initial -> loading -> success / error
   AuthStatus _status = AuthStatus.initial;
   bool get _isLoading => _status == AuthStatus.loading;
+
+  // Error dari server, tampil di bawah kolom kata sandi.
+  String? _serverError;
+  AutovalidateMode _autovalidate = AutovalidateMode.disabled;
 
   @override
   void dispose() {
@@ -35,73 +36,69 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
-  // [FEEDBACK] SnackBar sukses/error
-  void _showMessage(String message, {required bool isError}) {
+  void _showMessage(String message) {
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          backgroundColor:
-              isError ? Colors.red.shade700 : Colors.green.shade700,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      ..showSnackBar(SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+      ));
   }
 
-  // [INPUT/EVENT] Tombol "Masuk" ditekan
+  // [INPUT/EVENT] Tombol "Masuk".
   Future<void> _handleLogin() async {
     FocusScope.of(context).unfocus();
+    _serverError = null;
 
-    // [VALIDATION] Jika tidak valid, error tampil di bawah field
-    if (!_formKey.currentState!.validate()) return;
+    // [VALIDATION] Error tampil di bawah field.
+    if (!_formKey.currentState!.validate()) {
+      setState(() => _autovalidate = AutovalidateMode.onUserInteraction);
+      return;
+    }
 
-    setState(() => _status = AuthStatus.loading); // [STATE] loading
-
+    setState(() => _status = AuthStatus.loading);
     try {
       final user = await _authRepository.login(
         identifier: _identifierController.text,
         password: _passwordController.text,
       );
       if (!mounted) return;
+      setState(() => _status = AuthStatus.success);
+      _showMessage('Selamat datang, ${user.name}!');
 
-      setState(() => _status = AuthStatus.success); // [STATE] berhasil
-      _showMessage('Selamat datang, ${user.name}!', isError: false);
-
-      // [NAVIGATION] Ke Beranda, hapus riwayat agar back tidak ke login
+      // [NAVIGATION] Ke Beranda, hapus riwayat.
       Navigator.pushNamedAndRemoveUntil(
-        context,
-        AppRoutes.home,
-        (route) => false,
-      );
+          context, AppRoutes.home, (route) => false);
     } on AuthException catch (e) {
-      if (!mounted) return;
-      setState(() => _status = AuthStatus.error); // [STATE] gagal
-      _showMessage(e.message, isError: true);
+      _failWith(e.message);
     } catch (_) {
-      if (!mounted) return;
-      setState(() => _status = AuthStatus.error);
-      _showMessage('Terjadi kesalahan. Coba lagi nanti.', isError: true);
+      _failWith('Terjadi kesalahan. Coba lagi nanti.');
     }
   }
 
-  void _handleForgotPassword() {
-    // Di luar scope tugas: hanya tampilan
-    _showMessage('Fitur lupa kata sandi belum tersedia', isError: false);
+  void _failWith(String message) {
+    if (!mounted) return;
+    setState(() {
+      _status = AuthStatus.error;
+      _serverError = message;
+      _autovalidate = AutovalidateMode.onUserInteraction;
+    });
+    // Jalankan validasi lagi agar pesan server muncul di bawah field.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _formKey.currentState?.validate();
+    });
   }
 
-  // [NAVIGATION] Ke registrasi, menerima hasil (email/HP) jika berhasil daftar
+  // [NAVIGATION] Ke registrasi; terima email/HP jika berhasil daftar.
   Future<void> _handleRegister() async {
-    final registered = await Navigator.pushNamed<String>(
-      context,
-      AppRoutes.register,
-    );
+    final registered =
+        await Navigator.pushNamed<String>(context, AppRoutes.register);
     if (!mounted) return;
-
     if (registered != null) {
       setState(() {
-        _identifierController.text = registered; // isi otomatis
+        _identifierController.text = registered;
         _passwordController.clear();
+        _serverError = null;
         _status = AuthStatus.initial;
       });
     }
@@ -110,182 +107,159 @@ class _LoginPageState extends State<LoginPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // ── Back Button ──
-                Padding(
-                  padding: const EdgeInsets.only(left: 14, top: 12),
-                  child: IconButton(
-                    onPressed: _isLoading
-                        ? null
-                        : () {
-                            if (Navigator.canPop(context)) Navigator.pop(context);
-                          },
-                    icon: const Icon(Icons.arrow_back),
-                    iconSize: 34,
-                    color: AppColors.black,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(
-                      minWidth: 34,
-                      minHeight: 34,
+      body: Container(
+        decoration: const BoxDecoration(gradient: AppColors.headerGradient),
+        child: Stack(
+          children: [
+            Positioned(
+              top: -70,
+              right: -70,
+              child: Container(
+                width: 220,
+                height: 220,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(alpha: 0.10),
+                ),
+              ),
+            ),
+            SafeArea(
+              bottom: false,
+              child: Column(
+                children: [
+                  // ── Header: back + judul kanan ──
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 8, 24, 24),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          onPressed: _isLoading
+                              ? null
+                              : () {
+                                  if (Navigator.canPop(context)) {
+                                    Navigator.pop(context);
+                                  }
+                                },
+                          icon: const Icon(Icons.arrow_back,
+                              color: AppColors.white),
+                        ),
+                        const Spacer(),
+                        Text('Masuk ke akun kamu',
+                            style: AppTextStyles.cardTitle
+                                .copyWith(color: AppColors.white)),
+                      ],
                     ),
                   ),
-                ),
 
-                const SizedBox(height: 12),
-
-                // ── Logo ──
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 28),
-                  child: KomahLogo(),
-                ),
-
-                const SizedBox(height: 12),
-
-                // ── Judul ──
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 33),
-                  child: Text(
-                    'Masuk ke akun kamu',
-                    style: AppTextStyles.pageTitle,
-                  ),
-                ),
-
-                const SizedBox(height: 8),
-
-                // ── Deskripsi ──
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 33),
-                  child: Text(
-                    'Pakai nomor HP atau email yang kamu daftarkan',
-                    style: AppTextStyles.pageSubtitle,
-                  ),
-                ),
-
-                const SizedBox(height: 28),
-
-                // ── Label & Input Email/HP ──
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 32),
-                  child: Text(
-                    'Nomor HP atau Email',
-                    style: AppTextStyles.inputLabel,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 32),
-                  child: CustomTextField(
-                    controller: _identifierController,
-                    enabled: !_isLoading,
-                    prefixIcon: Icons.email_outlined,
-                    backgroundColor: AppColors.inputBackground,
-                    borderColor: AppColors.inputBorder,
-                    keyboardType: TextInputType.emailAddress,
-                    textInputAction: TextInputAction.next,
-                    validator: Validators.identifier,
-                  ),
-                ),
-
-                const SizedBox(height: 20),
-
-                // ── Label & Input Password ──
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 33),
-                  child: Text('Kata sandi', style: AppTextStyles.inputLabel),
-                ),
-                const SizedBox(height: 8),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 33),
-                  child: CustomTextField(
-                    controller: _passwordController,
-                    enabled: !_isLoading,
-                    prefixIcon: Icons.lock_outline,
-                    obscureText: _obscurePassword,
-                    backgroundColor: AppColors.passwordBackground,
-                    textInputAction: TextInputAction.done,
-                    onFieldSubmitted: (_) => _handleLogin(),
-                    suffixIcon: IconButton(
-                      onPressed: () {
-                        setState(() => _obscurePassword = !_obscurePassword);
-                      },
-                      icon: Icon(
-                        _obscurePassword
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
-                        color: AppColors.black.withValues(alpha: 0.5),
-                        size: 22,
+                  // ── Lembar putih ──
+                  Expanded(
+                    child: Container(
+                      width: double.infinity,
+                      decoration: const BoxDecoration(
+                        color: AppColors.white,
+                        borderRadius:
+                            BorderRadius.vertical(top: Radius.circular(32)),
                       ),
-                    ),
-                    validator: Validators.password,
-                  ),
-                ),
-
-                const SizedBox(height: 8),
-
-                // ── Lupa Kata Sandi ──
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 33),
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: GestureDetector(
-                      onTap: _isLoading ? null : _handleForgotPassword,
-                      child: Text(
-                        'Lupa kata sandi?',
-                        style: AppTextStyles.forgotPassword,
-                      ),
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 36),
-
-                // ── Tombol Masuk ──
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.screenHorizontalPadding,
-                  ),
-                  child: GradientButton(
-                    text: 'Masuk',
-                    textStyle: AppTextStyles.buttonTextLogin,
-                    isLoading: _isLoading,
-                    onPressed: _handleLogin,
-                  ),
-                ),
-
-                SizedBox(height: MediaQuery.of(context).size.height * 0.15),
-
-                // ── Link Registrasi ──
-                Center(
-                  child: GestureDetector(
-                    onTap: _isLoading ? null : _handleRegister,
-                    child: RichText(
-                      text: TextSpan(
-                        style: AppTextStyles.linkText,
+                      child: Column(
                         children: [
-                          const TextSpan(text: 'Belum punya akun? '),
-                          TextSpan(
-                            text: 'Daftar sekarang',
-                            style: AppTextStyles.linkText.copyWith(
-                              color: AppColors.accent,
+                          Expanded(
+                            child: SingleChildScrollView(
+                              padding:
+                                  const EdgeInsets.fromLTRB(24, 32, 24, 16),
+                              child: Form(
+                                key: _formKey,
+                                autovalidateMode: _autovalidate,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('Senang kamu kembali!',
+                                        style: AppTextStyles.screenTitle),
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      'Masuk untuk melanjutkan\nperjalanan kamu.',
+                                      style: AppTextStyles.screenSubtitle
+                                          .copyWith(fontSize: 14),
+                                    ),
+                                    const SizedBox(height: 24),
+                                    const FieldLabel('Nomor HP atau Email',
+                                        required: true),
+                                    KomahTextField(
+                                      controller: _identifierController,
+                                      hint: 'Masukkan nomor hp atau email',
+                                      enabled: !_isLoading,
+                                      keyboardType: TextInputType.emailAddress,
+                                      textInputAction: TextInputAction.next,
+                                      validator: FormRules.identifier,
+                                    ),
+                                    const SizedBox(height: 18),
+                                    const FieldLabel('Kata sandi',
+                                        required: true),
+                                    KomahTextField(
+                                      controller: _passwordController,
+                                      hint: 'Masukkan kata sandi',
+                                      enabled: !_isLoading,
+                                      obscureText: true,
+                                      textInputAction: TextInputAction.done,
+                                      onChanged: (_) => _serverError = null,
+                                      validator: (v) =>
+                                          _serverError ??
+                                          FormRules.loginPassword(v),
+                                    ),
+                                    const SizedBox(height: 22),
+                                    Center(
+                                      child: GestureDetector(
+                                        onTap: _isLoading
+                                            ? null
+                                            : () => _showMessage(
+                                                'Fitur lupa kata sandi belum tersedia'),
+                                        child: Text('Lupa kata sandi?',
+                                            style: AppTextStyles.fieldLabel
+                                                .copyWith(
+                                                    fontWeight:
+                                                        FontWeight.w700)),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 22),
+                                    const InfoBanner(
+                                      text:
+                                          'Pakai nomor HP atau email yang terdaftar di akun KOMah kamu.',
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+
+                          // ── Tombol + link ──
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                PrimaryButton(
+                                  text: 'Masuk',
+                                  icon: Icons.arrow_forward_rounded,
+                                  isLoading: _isLoading,
+                                  onPressed: _handleLogin,
+                                ),
+                                const SizedBox(height: 16),
+                                GestureDetector(
+                                  onTap: _isLoading ? null : _handleRegister,
+                                  child: Text('Belum punya akun? Daftar sekarang',
+                                      style: AppTextStyles.fieldLabel.copyWith(
+                                          fontWeight: FontWeight.w700)),
+                                ),
+                              ],
                             ),
                           ),
                         ],
                       ),
                     ),
                   ),
-                ),
-
-                const SizedBox(height: 24),
-              ],
+                ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );

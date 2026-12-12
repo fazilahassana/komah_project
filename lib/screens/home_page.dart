@@ -1,18 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:komah_project/features/order_tracking/providers/notification_provider.dart';
+import 'package:provider/provider.dart';
 
 import '../data/service_catalog.dart';
+import '../models/order.dart';
 import '../repositories/auth_repository.dart';
 import '../repositories/order_repository.dart';
 import '../routes/app_routes.dart';
 import '../theme/app_colors.dart';
-import '../theme/app_spacing.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_bottom_nav.dart';
-import '../widgets/gradient_button.dart';
 import '../widgets/info_banner.dart';
+import '../widgets/komah_header_page.dart';
+import '../widgets/primary_button.dart';
 import '../widgets/status_badge.dart';
 
-// [STATE] StatefulWidget: kartu pesanan dibaca ulang setiap kembali ke Beranda.
+// [STATE] StatefulWidget: pesanan dimuat dari server setiap kembali ke Beranda.
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -21,8 +24,7 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  // [NAVIGATION] Buka halaman lain, lalu muat ulang saat kembali.
-    bool _loading = true;
+  bool _loading = true;
   String? _error;
 
   @override
@@ -44,11 +46,23 @@ class _HomePageState extends State<HomePage> {
     }
     if (mounted) setState(() => _loading = false);
   }
+
+  // [NAVIGATION] Buka halaman lain, lalu muat ulang saat kembali.
   Future<void> _go(String route, {Object? args}) async {
     await Navigator.pushNamed(context, route, arguments: args);
-        if (mounted) _load();
+    if (mounted) _load();
   }
 
+  void _soon(String message) {
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+      ));
+  }
+
+  // Keluar: hapus sesi lalu kembali ke Login (fitur milik tim, dipertahankan).
   void _logout() {
     AuthRepository.instance.logout();
     Navigator.pushNamedAndRemoveUntil(context, AppRoutes.login, (r) => false);
@@ -59,363 +73,283 @@ class _HomePageState extends State<HomePage> {
     final user = AuthRepository.instance.currentUser;
     final orders = OrderRepository().orders;
     final latest = orders.isEmpty ? null : orders.first;
-
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      bottomNavigationBar: const AppBottomNav(current: 0),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.screenHorizontalPadding,
-            vertical: AppSpacing.lg,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // ── Header ──
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: Image.asset(
-                        'assets/images/logo_komah.png',
-                        width: 32,
-                        height: 32,
-                        errorBuilder: (_, __, ___) => Container(
-                          width: 32,
-                          height: 32,
-                          color: AppColors.primary,
-                          alignment: Alignment.center,
-                          child: Text('K',
-                              style: AppTextStyles.cardTitle
-                                  .copyWith(color: AppColors.white)),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Text('KOMAH',
-                        style:
-                            AppTextStyles.screenTitle.copyWith(fontSize: 20)),
-                  ]),
-                  IconButton(
-                    tooltip: 'Keluar',
-                    onPressed: _logout,
-                    icon: const Icon(Icons.logout_rounded,
-                        color: AppColors.textPrimary),
+    final hasUnread = context.watch<NotificationProvider>().hasUnread;
+    
+    return KomahHeaderPage(
+      title: 'Hi, ${user?.name ?? 'Mahasiswa'}!',
+      showBack: false,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Lonceng (hiasan, notifikasi di luar Modul 1).
+          IconButton(
+            tooltip: 'Notifikasi',
+            onPressed: () => _soon('Notifikasi dikerjakan modul lain.'),
+            icon: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                const Icon(Icons.notifications_none_rounded,
+                    color: AppColors.white),
+                Positioned(
+                  right: 0,
+                  top: 0,
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    decoration: const BoxDecoration(
+                        color: AppColors.orange, shape: BoxShape.circle),
                   ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.lg),
-
-              // ── Sapaan (nama dari akun yang login) ──
-              Row(children: [
-                const CircleAvatar(
-                  radius: 24,
-                  backgroundColor: AppColors.softOrange,
-                  child: Icon(Icons.person, color: AppColors.primary),
                 ),
-                const SizedBox(width: AppSpacing.md),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Keluar',
+            onPressed: _logout,
+            icon: const Icon(Icons.logout_rounded, color: AppColors.white),
+          ),
+        ],
+      ),
+      bottomNav: const AppBottomNav(current: 0),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // ── KOMahPay (STATIS: modul pembayaran dikerjakan terpisah) ──
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppColors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Row(
+              children: [
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Hi, ${user?.name ?? 'Mahasiswa'}!',
-                          style: AppTextStyles.cardTitle
-                              .copyWith(fontSize: 18)),
-                      Text('Mau ke fakultas mana hari ini?',
-                          style: AppTextStyles.screenSubtitle),
+                      Text('KOMahPay', style: AppTextStyles.detailLabel),
+                      const SizedBox(height: 2),
+                      Text('Rp25.000',
+                          style: AppTextStyles.screenTitle
+                              .copyWith(fontSize: 26)),
                     ],
                   ),
                 ),
-              ]),
-              const SizedBox(height: AppSpacing.lg),
-
-              // ── Saldo (STATIS: modul pembayaran dikerjakan terpisah) ──
-              Container(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                decoration: BoxDecoration(
-                  color: AppColors.white,
+                Material(
+                  color: AppColors.peach,
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppColors.cardBorder),
-                ),
-                child: Row(children: [
-                  const Icon(Icons.account_balance_wallet_outlined,
-                      color: AppColors.brandPurple),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('SALDO KOMAHPAY',
-                            style: AppTextStyles.detailLabel),
-                        Text('Rp 38.500',
-                            style: AppTextStyles.screenTitle
-                                .copyWith(fontSize: 20)),
-                      ],
-                    ),
-                  ),
-                  Text('Top Up',
-                      style: AppTextStyles.fieldLabel
-                          .copyWith(color: AppColors.primary)),
-                ]),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-
-              // ── Search (hiasan) ──
-              Container(
-                height: 52,
-                padding: const EdgeInsets.only(left: AppSpacing.lg, right: 6),
-                decoration: BoxDecoration(
-                  color: AppColors.white,
-                  borderRadius: BorderRadius.circular(26),
-                  border: Border.all(color: AppColors.cardBorder),
-                ),
-                child: Row(children: [
-                  const Icon(Icons.search, color: AppColors.textSecondary),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Text('Mau pesan apa? Ketik tujuan',
-                        style: AppTextStyles.screenSubtitle),
-                  ),
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: const BoxDecoration(
-                        color: AppColors.brandPurple, shape: BoxShape.circle),
-                    child: const Icon(Icons.arrow_forward_rounded,
-                        color: AppColors.white, size: 20),
-                  ),
-                ]),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-
-              // ── Banner + tombol Pesan Sekarang ──
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFF2E1F66), Color(0xFF4A2A6B), Color(0xFFB5654F)],
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Khusus Mahasiswa',
-                        style: AppTextStyles.detailLabel
-                            .copyWith(color: AppColors.white)),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      'Antar-jemput kuliah,\nharganya ramah di\nkantong anak kos.',
-                      style: AppTextStyles.screenTitle
-                          .copyWith(color: AppColors.white, fontSize: 22),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    // [INPUT/EVENT] Memulai alur pemesanan.
-                    GradientButton(
-                      text: 'Pesan Sekarang',
-                      textStyle: AppTextStyles.buttonText,
-                      icon: Icons.arrow_forward_rounded,
-                      onPressed: () => _go(AppRoutes.selectService),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xl),
-
-              // ── Layanan Kampus: langsung membuka form layanan itu ──
-              Text('Layanan Kampus', style: AppTextStyles.cardTitle),
-              const SizedBox(height: AppSpacing.md),
-              Row(children: [
-                for (final s in const [
-                  'Antar Orang',
-                  'Antar Makanan',
-                  'Antar Barang'
-                ]) ...[
-                  Expanded(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () => _go(AppRoutes.orderForm, args: s),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            vertical: AppSpacing.md, horizontal: 4),
-                        decoration: BoxDecoration(
-                          color: AppColors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: AppColors.cardBorder),
-                        ),
-                        child: Column(children: [
-                          Container(
-                            width: 52,
-                            height: 52,
-                            decoration: BoxDecoration(
-                              color: AppColors.softOrange,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Icon(serviceIcon(s),
-                                color: AppColors.primary),
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          Text(s,
-                              textAlign: TextAlign.center,
-                              style: AppTextStyles.fieldLabel
-                                  .copyWith(fontSize: 12)),
-                        ]),
-                      ),
-                    ),
-                  ),
-                  if (s != 'Antar Barang') const SizedBox(width: AppSpacing.md),
-                ],
-              ]),
-              const SizedBox(height: AppSpacing.xl),
-
-              // ── Pesanan Terakhir (data nyata dari repository) ──
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('Pesanan Terakhir', style: AppTextStyles.cardTitle),
-                  GestureDetector(
-                    onTap: () => _go(AppRoutes.orders),
-                    child: Text('Lihat Semua >',
-                        style: AppTextStyles.fieldLabel
-                            .copyWith(color: AppColors.primary)),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.md),
-              // [FEEDBACK] Pesan kosong jika belum ada pesanan.
-                            if (_loading)
-                const Center(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: () => _soon('Top Up dikerjakan modul pembayaran.'),
                     child: Padding(
-                  padding: EdgeInsets.all(AppSpacing.lg),
-                  child: CircularProgressIndicator(color: AppColors.primary),
-                ))
-              else if (_error != null)
-                Column(children: [
-                  Text(_error!, style: AppTextStyles.errorText),
-                  TextButton(onPressed: _load, child: const Text('Coba Lagi')),
-                ])
-              else if (latest == null)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(AppSpacing.lg),
-                  decoration: BoxDecoration(
-                    color: AppColors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.cardBorder),
-                  ),
-                  child: Text('Belum ada pesanan.',
-                      textAlign: TextAlign.center,
-                      style: AppTextStyles.screenSubtitle),
-                )
-              else
-                InkWell(
-                  borderRadius: BorderRadius.circular(16),
-                  onTap: () => _go(AppRoutes.orderDetail, args: latest),
-                  child: Container(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    decoration: BoxDecoration(
-                      color: AppColors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.cardBorder),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(children: [
-                          Icon(serviceIcon(latest.service),
-                              color: AppColors.primary),
-                          const SizedBox(width: AppSpacing.md),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(latest.orderNumber ?? '-',
-                                    style: AppTextStyles.detailLabel),
-                                Text(latest.service,
-                                    style: AppTextStyles.cardTitle),
-                                Text(latest.createdAtLabel,
-                                    style: AppTextStyles.detailLabel),
-                              ],
-                            ),
-                          ),
-                          StatusBadge(progress: latest.progress),
-                        ]),
-                        const SizedBox(height: AppSpacing.md),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(AppSpacing.md),
-                          decoration: BoxDecoration(
-                            color: AppColors.background,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Row(children: [
-                            Expanded(
-                              child: Text(
-                                  '${latest.pickup}  →  ${latest.destination}',
-                                  style: AppTextStyles.fieldLabel
-                                      .copyWith(fontSize: 12)),
-                            ),
-                            Text(rupiah(latest.total),
-                                style: AppTextStyles.detailValue
-                                    .copyWith(fontSize: 13)),
-                          ]),
-                        ),
-                      ],
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 24, vertical: 14),
+                      child: Text('Top Up',
+                          style: AppTextStyles.cardTitle.copyWith(fontSize: 15)),
                     ),
                   ),
                 ),
-              const SizedBox(height: AppSpacing.lg),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          const InfoBanner(
+            text: 'Hemat ke kampus! Pakai kode ANAKKOS untuk diskon Rp2.000.',
+          ),
+          const SizedBox(height: 24),
 
-              const InfoBanner(
-                text: 'Jam sibuk pergantian kelas! Driver tersebar di '
-                    'koridor fakultas untuk penjemputan tanpa antre.',
+          // ── Layanan ──
+          Text('Mau ke mana hari ini?', style: AppTextStyles.sectionTitle),
+          const SizedBox(height: 14),
+          for (final s in const [
+            'Antar Orang',
+            'Antar Makanan',
+            'Antar Barang',
+          ]) ...[
+            _ServiceTile(
+            service: s,
+            // [INPUT/EVENT] Langsung buka form pesanan sesuai layanan.
+            onTap: () => _go(AppRoutes.orderForm, args: s),
+          ),
+            const SizedBox(height: 12),
+          ],
+          const SizedBox(height: 12),
+
+          // ── Pesanan Terakhir (data nyata dari server) ──
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Pesanan Terakhir', style: AppTextStyles.sectionTitle),
+              GestureDetector(
+                onTap: () => _go(AppRoutes.orders),
+                child: Text('Lihat Semua',
+                    style: AppTextStyles.fieldLabel
+                        .copyWith(color: AppColors.orange)),
               ),
-              const SizedBox(height: AppSpacing.xl),
-
-              // ── Kantin Favorit (STATIS, hiasan) ──
-              Text('Kantin Favorit Kampus', style: AppTextStyles.cardTitle),
-              const SizedBox(height: AppSpacing.md),
-              Row(children: [
-                for (final k in const [
-                  ('Ayam Geprek Bu Sri', 'Rp 12.000'),
-                  ('Kopi Toga & Roti', 'Rp 10.000'),
-                ]) ...[
-                  Expanded(
-                    child: Container(
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      decoration: BoxDecoration(
-                        color: AppColors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: AppColors.cardBorder),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Icon(Icons.restaurant,
-                              color: AppColors.primary),
-                          const SizedBox(height: AppSpacing.sm),
-                          Text(k.$1,
-                              style: AppTextStyles.fieldLabel
-                                  .copyWith(fontSize: 12)),
-                          Text(k.$2,
-                              style: AppTextStyles.detailValue
-                                  .copyWith(fontSize: 13)),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (k.$1 == 'Ayam Geprek Bu Sri')
-                    const SizedBox(width: AppSpacing.md),
-                ],
-              ]),
             ],
           ),
+          const SizedBox(height: 14),
+          if (_loading)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(20),
+                child: CircularProgressIndicator(color: AppColors.orange),
+              ),
+            )
+          else if (_error != null)
+            // [FEEDBACK] Gagal memuat dari server.
+            Column(children: [
+              Text(_error!, style: AppTextStyles.errorText),
+              TextButton(onPressed: _load, child: const Text('Coba Lagi')),
+            ])
+          else if (latest == null)
+            // [FEEDBACK] Belum ada pesanan.
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: AppColors.bgTint,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Text('Belum ada pesanan.',
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.screenSubtitle),
+            )
+          else
+            _LastOrderCard(
+              order: latest,
+              onTap: () => _go(AppRoutes.orderDetail, args: latest),
+            ),
+        ],
+      ),
+      // [INPUT/EVENT] Tombol utama: memulai alur pemesanan.
+      bottom: PrimaryButton(
+        text: 'Pesan Sekarang',
+        onPressed: () => _go(AppRoutes.selectService),
+      ),
+    );
+  }
+}
+
+class _ServiceTile extends StatelessWidget {
+  const _ServiceTile({required this.service, required this.onTap});
+  final String service;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: AppColors.peach,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(serviceIcon(service),
+                  size: 24, color: AppColors.purple),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(service,
+                      style: AppTextStyles.cardTitle.copyWith(fontSize: 15)),
+                  const SizedBox(height: 2),
+                  Text(serviceDescription(service),
+                      style: AppTextStyles.detailLabel),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LastOrderCard extends StatelessWidget {
+  const _LastOrderCard({required this.order, required this.onTap});
+  final Order order;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: AppColors.peach,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(serviceIcon(order.service),
+                      size: 22, color: AppColors.purple),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(order.orderNumber ?? '-',
+                          style: AppTextStyles.detailLabel),
+                      Text(order.service,
+                          style:
+                              AppTextStyles.cardTitle.copyWith(fontSize: 15)),
+                    ],
+                  ),
+                ),
+                StatusBadge(progress: order.progress),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${order.pickup}  →  ${order.destination}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.screenSubtitle,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(rupiah(order.total),
+                    style: AppTextStyles.detailValue
+                        .copyWith(color: AppColors.orange)),
+              ],
+            ),
+            const SizedBox(height: 2),
+            Text(order.createdAtLabel, style: AppTextStyles.detailLabel),
+          ],
         ),
       ),
     );
