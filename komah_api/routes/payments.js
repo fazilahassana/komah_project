@@ -1,94 +1,6 @@
-const {
-  isFcmReady,
-  formatRupiah,
-  sendTopicNotification,
-} = require('../services/fcm_sender');
-
 const str = (v) => (typeof v === 'string' ? v.trim() : '');
 
 const ALLOWED_PAYMENT_METHODS = ['qris', 'cash'];
-const ALLOWED_PAYMENT_STATUSES = ['pending', 'verifying', 'verified', 'failed'];
-const PAYMENT_UPDATES_TOPIC = 'komah_payment_updates';
-
-function buildPaymentNotificationMeta({ orderId, method, amount, status }) {
-  const methodLabel = String(method || '').toLowerCase() === 'cash' ? 'Cash' : 'QRIS';
-  const formattedAmount = formatRupiah(amount);
-  if (status === 'verifying') {
-    return {
-      type: 'payment_verifying',
-      title: 'Pembayaran Sedang Diverifikasi',
-      body: `Pembayaran ${methodLabel} pesanan ${orderId} sebesar ${formattedAmount} sedang diverifikasi.`,
-    };
-  }
-  if (status === 'pending') {
-    return {
-      type: 'payment_pending',
-      title: 'Menunggu Pembayaran',
-      body: `Selesaikan pembayaran ${methodLabel} pesanan ${orderId} sebesar ${formattedAmount}.`,
-    };
-  }
-  if (status === 'failed') {
-    return {
-      type: 'payment_failed',
-      title: 'Verifikasi Pembayaran Tertunda',
-      body: `Pembayaran ${methodLabel} pesanan ${orderId} sebesar ${formattedAmount} belum dapat diverifikasi. Silakan coba lagi.`,
-    };
-  }
-  return {
-    type: 'payment_verified',
-    title: 'Pembayaran Berhasil!',
-    body: `Pembayaran ${methodLabel} pesanan ${orderId} sebesar ${formattedAmount} telah dikonfirmasi (Lunas).`,
-  };
-}
-
-async function recordAndPushPaymentNotification(pool, paymentRow) {
-  const meta = buildPaymentNotificationMeta({
-    orderId: paymentRow.order_id,
-    method: paymentRow.method,
-    amount: paymentRow.amount,
-    status: paymentRow.status,
-  });
-  const notifId = `m4-pay-${paymentRow.payment_code}-${paymentRow.status}-${Date.now()}`;
-  try {
-    const [[{ minOrder }]] = await pool.query(
-      'SELECT COALESCE(MIN(sort_order), 0) AS minOrder FROM notifications'
-    );
-    await pool.execute(
-      `INSERT INTO notifications
-        (id, user_id, modul_asal, title, body, time_label, type, order_id, is_read, sort_order)
-       VALUES (?, ?, 'modul_4', ?, ?, 'Baru saja', ?, ?, 0, ?)`,
-      [
-        notifId,
-        paymentRow.user_id || 'all',
-        meta.title,
-        meta.body,
-        meta.type,
-        paymentRow.order_id,
-        Number(minOrder) - 1,
-      ]
-    );
-  } catch (_) {}
-
-  if (isFcmReady()) {
-    sendTopicNotification({
-      topic: PAYMENT_UPDATES_TOPIC,
-      title: meta.title,
-      body: meta.body,
-      data: {
-        notifId,
-        type: meta.type,
-        paymentStatus: paymentRow.status,
-        modul_asal: 'modul_4',
-        orderId: paymentRow.order_id,
-        paymentCode: paymentRow.payment_code,
-        method: paymentRow.method,
-        amount: String(paymentRow.amount),
-        title: meta.title,
-        body: meta.body,
-      },
-    }).catch(() => {});
-  }
-}
 
 function toPaymentJson(r) {
   return {
@@ -97,40 +9,70 @@ function toPaymentJson(r) {
     orderId: r.order_id,
     userId: r.user_id,
     method: r.method,
+    channel: r.channel || (r.method === 'cash' ? 'Tunai' : 'QRIS'),
     amount: Number(r.amount),
+    paidAmount: Number(r.paid_amount || r.amount),
+    changeAmount: Number(r.change_amount || 0),
+    referenceCode: r.reference_code || null,
     status: r.status,
+    isActive: r.is_active === undefined ? true : Boolean(r.is_active),
     createdAt: r.created_at,
   };
+}
+
+async function ensureColumn(pool, tableName, colName, colDef) {
+  const [cols] = await pool.execute(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+    [tableName, colName]
+  );
+  if (cols.length === 0) {
+    await pool.query(`ALTER TABLE ${tableName} ADD COLUMN ${colName} ${colDef}`);
+  }
 }
 
 async function initPaymentsTable(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS payments (
-      id           INT AUTO_INCREMENT PRIMARY KEY,
-      payment_code VARCHAR(32)  NOT NULL UNIQUE,
-      order_id     VARCHAR(50)  NOT NULL UNIQUE,
-      user_id      VARCHAR(100) NOT NULL,
-      method       VARCHAR(20)  NOT NULL,
-      amount       INT          NOT NULL,
-      status       VARCHAR(20)  NOT NULL DEFAULT 'verified',
-      has_proof    TINYINT(1)   NOT NULL DEFAULT 0,
-      created_at   VARCHAR(40)  NOT NULL,
+      id             INT AUTO_INCREMENT PRIMARY KEY,
+      payment_code   VARCHAR(32)  NOT NULL UNIQUE,
+      order_id       VARCHAR(50)  NOT NULL UNIQUE,
+      user_id        VARCHAR(100) NOT NULL,
+      method         VARCHAR(20)  NOT NULL,
+      channel        VARCHAR(60)  NOT NULL DEFAULT 'QRIS',
+      amount         INT          NOT NULL,
+      paid_amount    INT          NOT NULL DEFAULT 0,
+      change_amount  INT          NOT NULL DEFAULT 0,
+      reference_code VARCHAR(120) NULL,
+      status         VARCHAR(20)  NOT NULL DEFAULT 'verified',
+      has_proof      TINYINT(1)   NOT NULL DEFAULT 0,
+      is_active      TINYINT(1)   NOT NULL DEFAULT 1,
+      created_at     VARCHAR(40)  NOT NULL,
       INDEX idx_pay_user (user_id)
     ) CHARACTER SET utf8mb4
   `);
+
+  await ensureColumn(pool, 'payments', 'channel', "VARCHAR(60) NOT NULL DEFAULT 'QRIS'");
+  await ensureColumn(pool, 'payments', 'paid_amount', 'INT NOT NULL DEFAULT 0');
+  await ensureColumn(pool, 'payments', 'change_amount', 'INT NOT NULL DEFAULT 0');
+  await ensureColumn(pool, 'payments', 'reference_code', 'VARCHAR(120) NULL');
+  await ensureColumn(pool, 'payments', 'is_active', 'TINYINT(1) NOT NULL DEFAULT 1');
 }
 
 function registerPaymentRoutes(app, getPool, wrap) {
-  // ── GET /payments?userId=... : daftar pembayaran user ──
+  // ── GET /payments?userId=... : daftar pembayaran aktif user (NFR-05) ──
   app.get('/payments', wrap(async (req, res) => {
     const pool = getPool();
     const userId = str(req.query.userId);
     const [rows] = userId
       ? await pool.execute(
-          'SELECT * FROM payments WHERE user_id = ? ORDER BY id DESC',
+          'SELECT * FROM payments WHERE user_id = ? AND is_active = 1 ORDER BY id DESC',
           [userId]
         )
-      : await pool.execute('SELECT * FROM payments ORDER BY id DESC');
+      : await pool.execute(
+          'SELECT * FROM payments WHERE is_active = 1 ORDER BY id DESC'
+        );
     res.json(rows.map(toPaymentJson));
   }));
 
@@ -139,7 +81,7 @@ function registerPaymentRoutes(app, getPool, wrap) {
     const pool = getPool();
     const orderId = decodeURIComponent(req.params.orderId);
     const [rows] = await pool.execute(
-      'SELECT * FROM payments WHERE order_id = ?',
+      'SELECT * FROM payments WHERE order_id = ? AND is_active = 1',
       [orderId]
     );
     if (rows.length === 0) {
@@ -148,13 +90,19 @@ function registerPaymentRoutes(app, getPool, wrap) {
     res.json(toPaymentJson(rows[0]));
   }));
 
-  // ── POST /payments : konfirmasi pembayaran pesanan (QRIS atau Cash) ──
+  // ── POST /payments : konfirmasi pembayaran pesanan (QRIS via E-Wallet/Bank atau Cash) ──
   app.post('/payments', wrap(async (req, res) => {
     const pool = getPool();
     const userId = str(req.body.userId) || 'guest';
     const orderId = str(req.body.orderId);
     const method = str(req.body.method).toLowerCase();
+    const channel = str(req.body.channel) || (method === 'cash' ? 'Tunai' : 'QRIS');
     const amount = Number(req.body.amount);
+    const rawPaid = Number(req.body.paidAmount);
+    const paidAmount =
+      Number.isInteger(rawPaid) && rawPaid >= amount ? rawPaid : amount;
+    const changeAmount = Math.max(0, paidAmount - amount);
+    const referenceCode = str(req.body.referenceCode) || null;
 
     if (!orderId) {
       return res.status(400).json({ message: 'ID pesanan wajib diisi.' });
@@ -186,9 +134,21 @@ function registerPaymentRoutes(app, getPool, wrap) {
       const tmpPayCode = `INV-TMP-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
       const [payRes] = await conn.execute(
         `INSERT INTO payments
-          (payment_code, order_id, user_id, method, amount, status, has_proof, created_at)
-         VALUES (?, ?, ?, ?, ?, 'verified', 0, ?)`,
-        [tmpPayCode, orderId, userId, method, amount, now]
+          (payment_code, order_id, user_id, method, channel, amount,
+           paid_amount, change_amount, reference_code, status, has_proof, is_active, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'verified', 0, 1, ?)`,
+        [
+          tmpPayCode,
+          orderId,
+          userId,
+          method,
+          channel,
+          amount,
+          paidAmount,
+          changeAmount,
+          referenceCode,
+          now,
+        ]
       );
       const finalPayCode = 'INV-' + String(payRes.insertId).padStart(5, '0');
       await conn.execute(
@@ -202,8 +162,6 @@ function registerPaymentRoutes(app, getPool, wrap) {
       );
       await conn.commit();
 
-      recordAndPushPaymentNotification(pool, payRows[0]).catch(() => {});
-
       res.status(201).json({
         alreadyPaid: false,
         payment: toPaymentJson(payRows[0]),
@@ -216,31 +174,22 @@ function registerPaymentRoutes(app, getPool, wrap) {
     }
   }));
 
-  // ── PATCH /payments/:orderId/status : ubah status pembayaran & kirim FCM otomatis ──
-  app.patch('/payments/:orderId/status', wrap(async (req, res) => {
+  // ── PATCH /payments/:paymentCode/archive : soft delete / nonaktifkan riwayat (NFR-05) ──
+  app.patch('/payments/:paymentCode/archive', wrap(async (req, res) => {
     const pool = getPool();
-    const orderId = decodeURIComponent(req.params.orderId);
-    const nextStatus = str(req.body.status).toLowerCase();
-    if (!ALLOWED_PAYMENT_STATUSES.includes(nextStatus)) {
-      return res.status(400).json({ message: 'Status pembayaran tidak valid.' });
-    }
-    const [existing] = await pool.execute(
-      'SELECT * FROM payments WHERE order_id = ?',
-      [orderId]
+    const paymentCode = decodeURIComponent(req.params.paymentCode);
+    const [rows] = await pool.execute(
+      'SELECT * FROM payments WHERE payment_code = ?',
+      [paymentCode]
     );
-    if (existing.length === 0) {
-      return res.status(404).json({ message: 'Pembayaran belum ditemukan.' });
+    if (rows.length === 0) {
+      return res.status(404).json({ message: 'Transaksi tidak ditemukan.' });
     }
     await pool.execute(
-      'UPDATE payments SET status = ? WHERE order_id = ?',
-      [nextStatus, orderId]
+      'UPDATE payments SET is_active = 0 WHERE payment_code = ?',
+      [paymentCode]
     );
-    const [updated] = await pool.execute(
-      'SELECT * FROM payments WHERE order_id = ?',
-      [orderId]
-    );
-    await recordAndPushPaymentNotification(pool, updated[0]);
-    res.json(toPaymentJson(updated[0]));
+    res.json({ ok: true, paymentCode });
   }));
 }
 

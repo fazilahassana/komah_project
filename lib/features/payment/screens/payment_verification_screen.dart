@@ -41,7 +41,10 @@ class _PaymentVerificationScreenState extends State<PaymentVerificationScreen> {
 
     final method = provider.selectedMethod ?? PaymentMethod.qris;
     final methodKey = method == PaymentMethod.cash ? 'cash' : 'qris';
-    final methodLabel = method == PaymentMethod.cash ? 'Cash' : 'QRIS';
+    final methodLabel =
+        method == PaymentMethod.cash
+            ? 'Cash'
+            : 'QRIS (${provider.selectedChannel})';
 
     setState(() {
       _checking = true;
@@ -119,12 +122,14 @@ class _PaymentVerificationScreenState extends State<PaymentVerificationScreen> {
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<PaymentProvider>();
-    final isQris = (provider.selectedMethod ?? PaymentMethod.qris) == PaymentMethod.qris;
+    final isQris =
+        (provider.selectedMethod ?? PaymentMethod.qris) == PaymentMethod.qris;
+    final channel = provider.selectedChannel;
     return KomahScaffold(
       title: 'Verifikasi Pembayaran',
       subtitle:
           isQris
-              ? 'Pembayaran QRIS sedang diverifikasi.'
+              ? 'Pembayaran QRIS ($channel) sedang diverifikasi.'
               : 'Konfirmasi pembayaran tunai sedang diproses.',
       showBrand: false,
       progressWidget: const PaymentProgress(step: 3),
@@ -158,7 +163,7 @@ class _PaymentVerificationScreenState extends State<PaymentVerificationScreen> {
             Text(
               _errorMessage ??
                   (isQris
-                      ? 'Memverifikasi pembayaran QRIS bersama driver.'
+                      ? 'Memverifikasi pembayaran QRIS via $channel bersama driver.'
                       : 'Kamu akan diarahkan setelah konfirmasi pembayaran.'),
               textAlign: TextAlign.center,
               style: AppTextStyles.bodyMuted,

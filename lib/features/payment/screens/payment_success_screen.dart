@@ -20,14 +20,20 @@ class PaymentSuccessScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final paymentProvider = context.watch<PaymentProvider>();
-    final recordedMethod = paymentProvider.paymentForOrder(order.id)?.method;
+    final record = paymentProvider.paymentForOrder(order.id);
+    final recordedMethod = record?.method;
     final rawMethod = order.paymentMethod ?? recordedMethod;
     final String methodLabel;
-    if (rawMethod != null && rawMethod.trim().isNotEmpty) {
+    if (record != null) {
+      methodLabel = record.fullMethodLabel;
+    } else if (rawMethod != null && rawMethod.trim().isNotEmpty) {
       methodLabel = rawMethod.trim().toLowerCase() == 'cash' ? 'Cash' : 'QRIS';
     } else {
       final method = paymentProvider.selectedMethod ?? PaymentMethod.qris;
-      methodLabel = method == PaymentMethod.cash ? 'Cash' : 'QRIS';
+      methodLabel =
+          method == PaymentMethod.cash
+              ? 'Cash'
+              : 'QRIS • ${paymentProvider.selectedChannel}';
     }
     return KomahScaffold(
       title: 'Pembayaran Berhasil',
@@ -80,6 +86,13 @@ class PaymentSuccessScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.md),
                   _DetailRow(label: 'Total', value: order.formattedTotalCost),
+                  if (record != null && !record.isQris && record.changeAmount > 0) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    _DetailRow(
+                      label: 'Kembalian',
+                      value: record.formattedChangeAmount,
+                    ),
+                  ],
                   const SizedBox(height: AppSpacing.lg),
                   const PaymentStatusPill(
                     label: 'Pembayaran Lunas',
@@ -103,6 +116,15 @@ class PaymentSuccessScreen extends StatelessWidget {
                   ),
                 );
               },
+            ),
+            const SizedBox(height: AppSpacing.md),
+            PaymentOutlineButton(
+              text: 'Lihat Riwayat Transaksi',
+              icon: Icons.receipt_long_outlined,
+              onPressed: () => Navigator.pushNamed(
+                context,
+                AppRoutes.paymentHistory,
+              ),
             ),
             const SizedBox(height: AppSpacing.md),
             PaymentOutlineButton(

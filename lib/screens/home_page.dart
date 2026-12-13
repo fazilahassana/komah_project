@@ -198,11 +198,26 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
           const SizedBox(height: 10),
-          _QuickModuleCard(
-            icon: Icons.bookmark_outline_rounded,
-            title: 'Alamat Favorit',
-            subtitle: 'Kelola lokasi tersimpan',
-            onTap: () => _go(AppRoutes.favoriteAddresses),
+          Row(
+            children: [
+              Expanded(
+                child: _QuickModuleCard(
+                  icon: Icons.bookmark_outline_rounded,
+                  title: 'Alamat Favorit',
+                  subtitle: 'Kelola lokasi tersimpan',
+                  onTap: () => _go(AppRoutes.favoriteAddresses),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _QuickModuleCard(
+                  icon: Icons.receipt_long_outlined,
+                  title: 'Riwayat Bayar',
+                  subtitle: 'Struk & transaksi',
+                  onTap: () => _go(AppRoutes.paymentHistory),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 16),
           // ── Akses Modul 5: Pusat Bantuan (Ulasan, Komplain & Keselamatan) ──

@@ -21,6 +21,8 @@ import 'package:komah_project/features/order_tracking/screens/order_history_scre
 import 'package:komah_project/features/order_tracking/screens/order_tracking_screen.dart';
 import 'package:komah_project/features/payment/models/payment_data.dart';
 import 'package:komah_project/features/payment/screens/payment_cash_screen.dart';
+import 'package:komah_project/features/payment/screens/payment_detail_screen.dart';
+import 'package:komah_project/features/payment/screens/payment_history_screen.dart';
 import 'package:komah_project/features/payment/screens/payment_method_screen.dart';
 import 'package:komah_project/features/payment/screens/payment_qris_screen.dart';
 import 'package:komah_project/features/payment/screens/payment_success_screen.dart';
@@ -108,6 +110,8 @@ class AppRoutes {
   static const String paymentCash = '/payment-cash';
   static const String paymentVerification = '/payment-verification';
   static const String paymentSuccess = '/payment-success';
+  static const String paymentHistory = '/payment-history';
+  static const String paymentDetail = '/payment-detail';
 
   // ── Modul 5: Pusat Bantuan (Rating, Komplain & Keselamatan) ──
   static const String helpCenter = HelpCenterScreen.routeName;
@@ -303,6 +307,14 @@ class AppRoutes {
           ),
           settings,
         );
+      case paymentHistory:
+        return _page<void>(const PaymentHistoryScreen(), settings);
+      case paymentDetail:
+        final rec = settings.arguments;
+        if (rec is! PaymentRecord) {
+          return _page<void>(const PaymentHistoryScreen(), settings);
+        }
+        return _page<void>(PaymentDetailScreen(record: rec), settings);
 
       // ── Modul 5: Pusat Bantuan & Kontak Darurat (FR-19) ──
       case helpCenter:

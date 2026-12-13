@@ -325,28 +325,40 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
 
           if (isPaid) ...[
             const SizedBox(height: 14),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AppColors.infoBg,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.success.withValues(alpha: 0.4)),
+            InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => Navigator.pushNamed(
+                context,
+                AppRoutes.paymentDetail,
+                arguments: paymentRecord,
               ),
-              child: Row(
-                children: [
-                  const Icon(Icons.verified_rounded, color: AppColors.success),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Pembayaran Lunas (${paymentRecord.methodLabel}) • ${paymentRecord.paymentCode}',
-                      style: AppTextStyles.fieldLabel.copyWith(
-                        color: AppColors.navy,
-                        fontSize: 13,
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.infoBg,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.success.withValues(alpha: 0.4)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.verified_rounded, color: AppColors.success),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Pembayaran Lunas (${paymentRecord.fullMethodLabel}) • ${paymentRecord.paymentCode}',
+                        style: AppTextStyles.fieldLabel.copyWith(
+                          color: AppColors.navy,
+                          fontSize: 13,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: AppColors.purple,
+                    ),
+                  ],
+                ),
               ),
             ),
           ],

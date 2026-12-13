@@ -6,17 +6,37 @@ import 'package:komah_project/core/widgets/gradient_button.dart';
 import 'package:komah_project/core/widgets/info_box.dart';
 import 'package:komah_project/core/widgets/komah_header.dart';
 import 'package:komah_project/features/payment/models/payment_data.dart';
+import 'package:komah_project/features/payment/providers/payment_provider.dart';
 import 'package:komah_project/features/payment/widgets/payment_widgets.dart';
 import 'package:komah_project/routes/app_routes.dart';
 import 'package:komah_project/services/payment_notification_service.dart';
+import 'package:provider/provider.dart';
 
-class PaymentCashScreen extends StatelessWidget {
+class PaymentCashScreen extends StatefulWidget {
   const PaymentCashScreen({super.key, required this.order});
 
   final PaymentOrder order;
 
   @override
+  State<PaymentCashScreen> createState() => _PaymentCashScreenState();
+}
+
+class _PaymentCashScreenState extends State<PaymentCashScreen> {
+  late int _paidAmount = widget.order.totalCost;
+
+  List<int> get _cashOptions {
+    final total = widget.order.totalCost;
+    final presets = <int>{total, 10000, 20000, 50000, 100000};
+    final valid = presets.where((a) => a >= total).toList()..sort();
+    return valid;
+  }
+
+  int get _changeAmount => (_paidAmount - widget.order.totalCost).clamp(0, 9999999);
+
+  @override
   Widget build(BuildContext context) {
+    final options = _cashOptions;
+
     return KomahScaffold(
       title: 'Pembayaran Cash',
       subtitle: 'Bayar langsung kepada driver.',
@@ -26,48 +46,126 @@ class PaymentCashScreen extends StatelessWidget {
       body: SingleChildScrollView(
         padding: AppSpacing.screenPadding,
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            PaymentOrderSummary(order: order),
-            const SizedBox(height: AppSpacing.xxxl),
-            Container(
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(
-                color: AppColors.greenSoft,
-                borderRadius: BorderRadius.circular(AppRadius.card),
-              ),
-              child: const Icon(
-                Icons.payments_outlined,
-                color: AppColors.greenText,
-                size: 34,
+            PaymentOrderSummary(order: widget.order),
+            const SizedBox(height: AppSpacing.xl),
+            Center(
+              child: Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: AppColors.greenSoft,
+                  borderRadius: BorderRadius.circular(AppRadius.card),
+                ),
+                child: const Icon(
+                  Icons.payments_outlined,
+                  color: AppColors.greenText,
+                  size: 34,
+                ),
               ),
             ),
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: AppSpacing.md),
             Text(
-              'Siapkan uang tunai sebesar',
+              'Total yang harus dibayar',
               textAlign: TextAlign.center,
               style: AppTextStyles.bodyMuted,
             ),
             const SizedBox(height: AppSpacing.xs),
             Text(
-              order.formattedTotalCost,
+              widget.order.formattedTotalCost,
+              textAlign: TextAlign.center,
               style: AppTextStyles.successTitle.copyWith(fontSize: 26),
             ),
             const SizedBox(height: AppSpacing.xl),
+            Text('Nominal uang yang diberikan', style: AppTextStyles.fieldLabel),
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: [
+                for (final nominal in options)
+                  ChoiceChip(
+                    label: Text(
+                      nominal == widget.order.totalCost
+                          ? 'Uang Pas (${formatRupiahCompact(nominal)})'
+                          : formatRupiahCompact(nominal),
+                    ),
+                    selected: _paidAmount == nominal,
+                    onSelected: (_) => setState(() => _paidAmount = nominal),
+                    selectedColor: AppColors.purpleSoft,
+                    backgroundColor: AppColors.white,
+                    side: BorderSide(
+                      color:
+                          _paidAmount == nominal
+                              ? AppColors.purpleMid
+                              : AppColors.border,
+                    ),
+                    labelStyle: AppTextStyles.fieldLabel.copyWith(
+                      fontSize: 13,
+                      color:
+                          _paidAmount == nominal
+                              ? AppColors.purpleDark
+                              : AppColors.textTitle,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Container(
+              padding: AppSpacing.summaryCardPadding,
+              decoration: BoxDecoration(
+                color: AppColors.white,
+                borderRadius: BorderRadius.circular(AppRadius.card),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Text('Uang Dibayar', style: AppTextStyles.summaryLabel),
+                      const Spacer(),
+                      Text(
+                        formatRupiahCompact(_paidAmount),
+                        style: AppTextStyles.summaryValue,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Row(
+                    children: [
+                      Text('Kembalian', style: AppTextStyles.summaryLabel),
+                      const Spacer(),
+                      Text(
+                        formatRupiahCompact(_changeAmount),
+                        style: AppTextStyles.totalValue.copyWith(
+                          fontSize: 16,
+                          color: AppColors.greenText,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
             const InfoBox(
               text:
-                  'Serahkan uang langsung kepada driver, lalu konfirmasi pembayaran.',
+                  'Serahkan uang tunai langsung kepada driver, lalu konfirmasi pembayaran.',
             ),
             const SizedBox(height: AppSpacing.xl),
             GradientButton(
               text: 'Konfirmasi Pembayaran',
               onTap: () async {
+                context.read<PaymentProvider>().setCashDetails(
+                  paidAmount: _paidAmount,
+                );
                 await PaymentNotificationService.instance.requestPermission();
                 if (!context.mounted) return;
                 Navigator.pushNamed(
                   context,
                   AppRoutes.paymentVerification,
-                  arguments: order,
+                  arguments: widget.order,
                 );
               },
             ),

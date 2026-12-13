@@ -7,12 +7,134 @@ enum PaymentMethod { qris, cash }
 
 enum PaymentStatus { pending, verifying, verified }
 
+enum QrChannelCategory { ewallet, bank }
+
+class QrPaymentApp {
+  const QrPaymentApp({
+    required this.id,
+    required this.name,
+    required this.subtitle,
+    required this.category,
+    required this.appScheme,
+    required this.fallbackWebUrl,
+  });
+
+  final String id;
+  final String name;
+  final String subtitle;
+  final QrChannelCategory category;
+  final String appScheme;
+  final String fallbackWebUrl;
+
+  static const List<QrPaymentApp> eWallets = [
+    QrPaymentApp(
+      id: 'gopay',
+      name: 'GoPay',
+      subtitle: 'Buka aplikasi GoPay / Gojek untuk bayar QRIS',
+      category: QrChannelCategory.ewallet,
+      appScheme: 'gojek://gopay',
+      fallbackWebUrl: 'https://gopay.co.id',
+    ),
+    QrPaymentApp(
+      id: 'dana',
+      name: 'DANA',
+      subtitle: 'Buka aplikasi DANA untuk bayar QRIS',
+      category: QrChannelCategory.ewallet,
+      appScheme: 'dana://app',
+      fallbackWebUrl: 'https://www.dana.id',
+    ),
+    QrPaymentApp(
+      id: 'ovo',
+      name: 'OVO',
+      subtitle: 'Buka aplikasi OVO untuk bayar QRIS',
+      category: QrChannelCategory.ewallet,
+      appScheme: 'ovo://app',
+      fallbackWebUrl: 'https://www.ovo.id',
+    ),
+    QrPaymentApp(
+      id: 'shopeepay',
+      name: 'ShopeePay',
+      subtitle: 'Buka aplikasi ShopeePay untuk bayar QRIS',
+      category: QrChannelCategory.ewallet,
+      appScheme: 'shopeeid://home',
+      fallbackWebUrl: 'https://shopeepay.co.id',
+    ),
+    QrPaymentApp(
+      id: 'linkaja',
+      name: 'LinkAja',
+      subtitle: 'Buka aplikasi LinkAja untuk bayar QRIS',
+      category: QrChannelCategory.ewallet,
+      appScheme: 'linkaja://app',
+      fallbackWebUrl: 'https://www.linkaja.id',
+    ),
+  ];
+
+  static const List<QrPaymentApp> banks = [
+    QrPaymentApp(
+      id: 'bca',
+      name: 'BCA Mobile',
+      subtitle: 'Buka BCA Mobile / myBCA untuk scan & bayar QRIS',
+      category: QrChannelCategory.bank,
+      appScheme: 'bca://',
+      fallbackWebUrl: 'https://www.bca.co.id',
+    ),
+    QrPaymentApp(
+      id: 'brimo',
+      name: 'BRImo',
+      subtitle: 'Buka aplikasi BRImo untuk bayar QRIS',
+      category: QrChannelCategory.bank,
+      appScheme: 'brimo://',
+      fallbackWebUrl: 'https://bri.co.id',
+    ),
+    QrPaymentApp(
+      id: 'mandiri',
+      name: "Livin' by Mandiri",
+      subtitle: 'Buka aplikasi Livin’ by Mandiri untuk bayar QRIS',
+      category: QrChannelCategory.bank,
+      appScheme: 'livin://',
+      fallbackWebUrl: 'https://bankmandiri.co.id',
+    ),
+    QrPaymentApp(
+      id: 'bni',
+      name: 'BNI Mobile / wondr',
+      subtitle: 'Buka BNI Mobile / wondr untuk bayar QRIS',
+      category: QrChannelCategory.bank,
+      appScheme: 'bni://',
+      fallbackWebUrl: 'https://www.bni.co.id',
+    ),
+    QrPaymentApp(
+      id: 'bsi',
+      name: 'BSI Mobile',
+      subtitle: 'Buka BSI Mobile untuk bayar QRIS',
+      category: QrChannelCategory.bank,
+      appScheme: 'bsimobile://',
+      fallbackWebUrl: 'https://www.bankbsi.co.id',
+    ),
+  ];
+
+  static const List<QrPaymentApp> all = [...eWallets, ...banks];
+}
+
+String formatRupiahCompact(int value) {
+  final digits = value.abs().toString();
+  final buffer = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) buffer.write('.');
+    buffer.write(digits[i]);
+  }
+  return '${value < 0 ? '-' : ''}Rp$buffer';
+}
+
 class PaymentRecord {
   const PaymentRecord({
     required this.paymentCode,
     required this.orderId,
     required this.method,
+    required this.channel,
     required this.amount,
+    this.paidAmount,
+    this.changeAmount = 0,
+    this.referenceCode,
     required this.status,
     required this.createdAt,
   });
@@ -20,18 +142,65 @@ class PaymentRecord {
   final String paymentCode;
   final String orderId;
   final String method;
+  final String channel;
   final int amount;
+  final int? paidAmount;
+  final int changeAmount;
+  final String? referenceCode;
   final String status;
   final DateTime createdAt;
 
-  String get methodLabel => method.toLowerCase() == 'cash' ? 'Cash' : 'QRIS';
+  bool get isQris => method.toLowerCase() == 'qris';
+  String get methodLabel => isQris ? 'QRIS' : 'Cash';
+  String get fullMethodLabel {
+    final c = channel.trim();
+    if (c.isEmpty ||
+        c.toLowerCase() == method.toLowerCase() ||
+        (!isQris && c.toLowerCase() == 'tunai')) {
+      return methodLabel;
+    }
+    return '$methodLabel • $c';
+  }
+
+  String get formattedAmount => formatRupiahCompact(amount);
+  String get formattedPaidAmount => formatRupiahCompact(paidAmount ?? amount);
+  String get formattedChangeAmount => formatRupiahCompact(changeAmount);
+
+  String get formattedDateTime {
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
+    ];
+    final local = createdAt.toLocal();
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    return '${local.day} ${months[local.month - 1]} ${local.year}, $hh.$mm';
+  }
 
   factory PaymentRecord.fromJson(Map<String, dynamic> json) {
+    final rawMethod = (json['method'] as String?) ?? 'qris';
+    final amount = (json['amount'] as num?)?.toInt() ?? 0;
     return PaymentRecord(
       paymentCode: (json['paymentCode'] as String?) ?? '-',
       orderId: (json['orderId'] as String?) ?? '',
-      method: (json['method'] as String?) ?? 'qris',
-      amount: (json['amount'] as num?)?.toInt() ?? 0,
+      method: rawMethod,
+      channel:
+          (json['channel'] as String?) ??
+          (rawMethod == 'cash' ? 'Tunai' : 'QRIS'),
+      amount: amount,
+      paidAmount: (json['paidAmount'] as num?)?.toInt() ?? amount,
+      changeAmount: (json['changeAmount'] as num?)?.toInt() ?? 0,
+      referenceCode: json['referenceCode'] as String?,
       status: (json['status'] as String?) ?? 'verified',
       createdAt:
           DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
@@ -204,32 +373,35 @@ class PaymentOrder {
     return '${date.day} ${months[date.month - 1]} ${date.year}';
   }
 
-  String get formattedTotalCost {
-    final digits = totalCost.toString();
-    final buffer = StringBuffer();
-    for (var i = 0; i < digits.length; i++) {
-      if (i > 0 && (digits.length - i) % 3 == 0) buffer.write('.');
-      buffer.write(digits[i]);
-    }
-    return 'Rp$buffer';
-  }
+  String get formattedTotalCost => formatRupiahCompact(totalCost);
 }
 
 class PaymentData {
   const PaymentData({
     required this.order,
     this.selectedMethod = PaymentMethod.qris,
+    this.selectedChannel = 'GoPay',
+    this.paidAmount,
+    this.referenceCode,
     this.proofImage,
     this.status = PaymentStatus.pending,
   });
 
   final PaymentOrder order;
   final PaymentMethod selectedMethod;
+  final String selectedChannel;
+  final int? paidAmount;
+  final String? referenceCode;
   final XFile? proofImage;
   final PaymentStatus status;
 
   PaymentData copyWith({
     PaymentMethod? selectedMethod,
+    String? selectedChannel,
+    int? paidAmount,
+    bool clearPaidAmount = false,
+    String? referenceCode,
+    bool clearReferenceCode = false,
     XFile? proofImage,
     bool clearProofImage = false,
     PaymentStatus? status,
@@ -237,6 +409,10 @@ class PaymentData {
     return PaymentData(
       order: order,
       selectedMethod: selectedMethod ?? this.selectedMethod,
+      selectedChannel: selectedChannel ?? this.selectedChannel,
+      paidAmount: clearPaidAmount ? null : paidAmount ?? this.paidAmount,
+      referenceCode:
+          clearReferenceCode ? null : referenceCode ?? this.referenceCode,
       proofImage: clearProofImage ? null : proofImage ?? this.proofImage,
       status: status ?? this.status,
     );

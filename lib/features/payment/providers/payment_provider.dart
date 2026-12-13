@@ -20,9 +20,18 @@ class PaymentProvider extends ChangeNotifier {
 
   PaymentData? get payment => _payment;
   PaymentMethod? get selectedMethod => _payment?.selectedMethod;
+  String get selectedChannel => _payment?.selectedChannel ?? 'GoPay';
+  int get paidAmount => _payment?.paidAmount ?? _payment?.order.totalCost ?? 0;
+  String? get referenceCode => _payment?.referenceCode;
   XFile? get proofImage => _payment?.proofImage;
   PaymentStatus? get status => _payment?.status;
   bool get isLoading => _isLoading;
+
+  List<PaymentRecord> get paymentHistory {
+    final list = _paidOrders.values.toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return List.unmodifiable(list);
+  }
 
   bool isOrderPaid(String? orderId) {
     if (orderId == null || orderId.trim().isEmpty) return false;
@@ -76,7 +85,33 @@ class PaymentProvider extends ChangeNotifier {
     final payment = _requirePayment();
     _payment = payment.copyWith(
       selectedMethod: method,
+      selectedChannel: method == PaymentMethod.cash ? 'Tunai' : 'GoPay',
+      clearPaidAmount: true,
+      clearReferenceCode: true,
       clearProofImage: true,
+      status: PaymentStatus.pending,
+    );
+    notifyListeners();
+  }
+
+  void selectQrChannel(String channelName, {String? referenceCode}) {
+    final payment = _requirePayment();
+    _payment = payment.copyWith(
+      selectedMethod: PaymentMethod.qris,
+      selectedChannel: channelName,
+      referenceCode: referenceCode ?? payment.referenceCode,
+      status: PaymentStatus.pending,
+    );
+    notifyListeners();
+  }
+
+  void setCashDetails({required int paidAmount, String? referenceCode}) {
+    final payment = _requirePayment();
+    _payment = payment.copyWith(
+      selectedMethod: PaymentMethod.cash,
+      selectedChannel: 'Tunai',
+      paidAmount: paidAmount,
+      referenceCode: referenceCode,
       status: PaymentStatus.pending,
     );
     notifyListeners();
@@ -102,8 +137,15 @@ class PaymentProvider extends ChangeNotifier {
 
     await Future<void>.delayed(const Duration(seconds: 2));
 
-    final methodKey =
-        payment.selectedMethod == PaymentMethod.cash ? 'cash' : 'qris';
+    final isCash = payment.selectedMethod == PaymentMethod.cash;
+    final methodKey = isCash ? 'cash' : 'qris';
+    final channel = isCash ? 'Tunai' : payment.selectedChannel;
+    final total = payment.order.totalCost;
+    final paid =
+        isCash && payment.paidAmount != null && payment.paidAmount! >= total
+            ? payment.paidAmount!
+            : total;
+    final change = paid - total;
 
     PaymentRecord? saved;
     if (enableApi) {
@@ -116,7 +158,10 @@ class PaymentProvider extends ChangeNotifier {
                 'userId': ApiConfig.currentUserId,
                 'orderId': payment.order.id,
                 'method': methodKey,
-                'amount': payment.order.totalCost,
+                'channel': channel,
+                'amount': total,
+                'paidAmount': paid,
+                'referenceCode': payment.referenceCode,
               }),
             )
             .timeout(_timeout);
@@ -135,7 +180,11 @@ class PaymentProvider extends ChangeNotifier {
       paymentCode: 'INV-${DateTime.now().millisecondsSinceEpoch % 100000}',
       orderId: payment.order.id,
       method: methodKey,
-      amount: payment.order.totalCost,
+      channel: channel,
+      amount: total,
+      paidAmount: paid,
+      changeAmount: change,
+      referenceCode: payment.referenceCode,
       status: 'verified',
       createdAt: DateTime.now(),
     );
@@ -148,6 +197,22 @@ class PaymentProvider extends ChangeNotifier {
 
   Future<void> verifyPayment() async {
     await verifyAndRecordPayment();
+  }
+
+  Future<void> archivePayment(String paymentCode) async {
+    if (enableApi) {
+      try {
+        await http
+            .patch(
+              Uri.parse(
+                '${ApiConfig.baseUrl}/payments/${Uri.encodeComponent(paymentCode)}/archive',
+              ),
+            )
+            .timeout(_timeout);
+      } catch (_) {}
+    }
+    _paidOrders.removeWhere((_, record) => record.paymentCode == paymentCode);
+    notifyListeners();
   }
 
   PaymentData _requirePayment() {
