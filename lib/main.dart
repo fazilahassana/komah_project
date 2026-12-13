@@ -10,6 +10,12 @@ import 'package:komah_project/features/favorite_address/providers/favorite_addre
 import 'package:komah_project/features/order_tracking/providers/notification_provider.dart';
 import 'package:komah_project/features/order_tracking/providers/order_provider.dart';
 import 'package:komah_project/features/payment/providers/payment_provider.dart';
+import 'package:komah_project/features/rating_komplain/models/m5_order_info.dart';
+import 'package:komah_project/features/rating_komplain/providers/complaint_provider.dart';
+import 'package:komah_project/features/rating_komplain/providers/emergency_contact_provider.dart';
+import 'package:komah_project/features/rating_komplain/providers/review_provider.dart';
+import 'package:komah_project/features/rating_komplain/services/m5_notification_service.dart';
+import 'package:komah_project/repositories/order_repository.dart';
 import 'package:provider/provider.dart';
 import 'firebase_options.dart';
 import 'routes/app_routes.dart';
@@ -23,6 +29,33 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 final NotificationProvider _notificationProvider = NotificationProvider();
 final OrderProvider _orderProvider = OrderProvider();
 final CampusSpotProvider _campusSpotProvider = CampusSpotProvider();
+final DriverProvider _driverProvider = DriverProvider()
+  ..addListener(_syncAssignedDriversToMySql);
+final ReviewProvider _reviewProvider = ReviewProvider()
+  ..onReviewSaved = M5NotificationService.instance.notifyReviewSaved;
+final ComplaintProvider _complaintProvider = ComplaintProvider()
+  ..onComplaintStatusChanged =
+      M5NotificationService.instance.notifyComplaintStatusChanged;
+
+/// Simpan driver yang dipilih pada Modul 3 ke tabel MySQL `order_drivers` secara otomatis,
+/// sehingga saat pesanan selesai, driver tersebut muncul pada Beri Rating & Ulasan serta Komplain.
+void _syncAssignedDriversToMySql() {
+  for (final order in OrderRepository().orders) {
+    final orderId = order.id;
+    if (orderId == null) continue;
+    final assigned = _driverProvider.assignedDriverFor(orderId);
+    if (assigned == null) continue;
+    M5OrderDriverSync.syncAssignedDriver(
+      numericOrderId: orderId,
+      orderNumber: order.orderNumber,
+      driverId: assigned.id,
+      driverName: assigned.name,
+      driverVehicle: assigned.vehicle,
+      driverPlate: assigned.plate,
+      driverRating: assigned.rating,
+    );
+  }
+}
 
 final NotificationService notificationService = NotificationService(
   navigatorKey,
@@ -59,6 +92,14 @@ final NotificationService notificationService = NotificationService(
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await PaymentNotificationService.instance.initialize();
+  M5NotificationService.instance.attach(
+    notificationProvider: _notificationProvider,
+    navigatorKey: navigatorKey,
+  );
+  await M5NotificationService.instance.initialize();
+  _complaintProvider
+    ..loadComplaints()
+    ..startStatusPolling();
 
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
     try {
@@ -80,9 +121,12 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: _orderProvider),
         ChangeNotifierProvider(create: (_) => PaymentProvider()),
         ChangeNotifierProvider.value(value: _campusSpotProvider),
-        ChangeNotifierProvider(create: (_) => DriverProvider()),
+        ChangeNotifierProvider.value(value: _driverProvider),
         ChangeNotifierProvider(create: (_) => AddressRepository()..load()),
         ChangeNotifierProvider(create: (_) => AddressFormController()),
+        ChangeNotifierProvider(create: (_) => EmergencyContactProvider()),
+        ChangeNotifierProvider.value(value: _reviewProvider),
+        ChangeNotifierProvider.value(value: _complaintProvider),
       ],
       child: const KomahApp(),
     ),

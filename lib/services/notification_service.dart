@@ -386,6 +386,22 @@ class NotificationService {
       case 'orderHistory':
       case 'order_history':
         nav.pushNamed(AppRoutes.orderHistory);
+      case 'komplain':
+      case 'complaint':
+      case 'complaintStatusChanged':
+        final targetComplaint =
+            (data?['complaintId'] ?? data?['itemId'] ?? orderId)
+                ?.toString()
+                .trim();
+        if (targetComplaint != null && targetComplaint.isNotEmpty) {
+          nav.pushNamed(AppRoutes.complaintDetail, arguments: targetComplaint);
+        } else {
+          nav.pushNamed(AppRoutes.complaints);
+        }
+      case 'ulasan':
+      case 'review':
+      case 'reviewSaved':
+        nav.pushNamed(AppRoutes.reviews);
       default:
         nav.pushNamed(AppRoutes.notifications);
     }

@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:komah_project/features/driver_selection/providers/driver_provider.dart';
 import 'package:komah_project/features/order_tracking/models/driver.dart';
 import 'package:komah_project/features/order_tracking/providers/order_provider.dart';
+import 'package:komah_project/features/rating_komplain/models/complaint.dart';
+import 'package:komah_project/features/rating_komplain/models/m5_order_info.dart';
+import 'package:komah_project/features/rating_komplain/models/review.dart';
 import 'package:provider/provider.dart';
 
 import '../models/order.dart';
@@ -281,6 +284,38 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
             ),
             const SizedBox(height: 10),
             OutlinedButton.icon(
+              onPressed: () {
+                final assigned =
+                    context.read<DriverProvider>().assignedDriverFor(o.id);
+                Navigator.pushNamed(
+                  context,
+                  AppRoutes.shareTrip,
+                  arguments: M5OrderInfo(
+                    id: o.orderNumber ?? '#KM-02418',
+                    type: o.service,
+                    dateRaw: o.createdAtLabel,
+                    pickup: o.pickup,
+                    destination: o.destination,
+                    status: 'inProgress',
+                    driverName: assigned?.name ?? 'Budi',
+                    driverVehicle: assigned?.vehicle ?? 'Honda BeAT',
+                    driverPlate: assigned?.plate ?? 'BA 2418 XX',
+                  ),
+                );
+              },
+              icon: const Icon(Icons.share_outlined, size: 18),
+              label: const Text('Bagikan Perjalanan'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(double.infinity, 48),
+                foregroundColor: AppColors.purple,
+                side: const BorderSide(color: AppColors.purple),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
               onPressed: () => _snack('Fitur chat dikerjakan modul lain.'),
               icon: const Icon(Icons.chat_bubble_outline, size: 18),
               label: const Text('Hubungi Driver / Chat'),
@@ -309,9 +344,62 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
             )
           else if (o.progress == OrderProgress.done) ...[
             PrimaryButton(
-              text: 'Ringkasan Pesanan Selesai',
-              icon: Icons.check_circle_outline,
+              text: 'Beri Rating & Ulasan',
+              icon: Icons.star_border_rounded,
+              onPressed: () {
+                final assigned =
+                    context.read<DriverProvider>().assignedDriverFor(o.id);
+                Navigator.pushNamed(
+                  context,
+                  AppRoutes.reviewForm,
+                  arguments: ReviewFormArgs(
+                    orderId: o.orderNumber,
+                    driverName: assigned?.name,
+                    orderDateLabel: o.createdAtLabel,
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
               onPressed: () => _openTracking(completed: true),
+              icon: const Icon(Icons.check_circle_outline, size: 18),
+              label: const Text('Ringkasan Pesanan Selesai'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(double.infinity, 48),
+                foregroundColor: AppColors.purple,
+                side: const BorderSide(color: AppColors.purple),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () {
+                final assigned =
+                    context.read<DriverProvider>().assignedDriverFor(o.id);
+                Navigator.pushNamed(
+                  context,
+                  AppRoutes.complaintForm,
+                  arguments: ComplaintFormArgs(
+                    orderId: o.orderNumber,
+                    driverName: assigned?.name,
+                    routeLabel: '${o.pickup} → ${o.destination}',
+                    dateLabel: o.createdAtLabel,
+                  ),
+                );
+              },
+              icon: const Icon(Icons.announcement_outlined, size: 18),
+              label: const Text('Ajukan Komplain'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(double.infinity, 48),
+                foregroundColor: AppColors.purple,
+                side: const BorderSide(color: AppColors.purple),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
+              ),
             ),
             const SizedBox(height: 10),
             OutlinedButton(

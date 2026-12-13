@@ -22,6 +22,21 @@ import 'package:komah_project/features/payment/screens/payment_verification_scre
 import 'package:komah_project/features/payment/screens/preview_proof_screen.dart';
 import 'package:komah_project/features/payment/screens/upload_proof_screen.dart';
 import 'package:komah_project/features/payment/models/payment_data.dart';
+import 'package:komah_project/features/rating_komplain/models/complaint.dart';
+import 'package:komah_project/features/rating_komplain/models/emergency_contact.dart';
+import 'package:komah_project/features/rating_komplain/models/m5_order_info.dart';
+import 'package:komah_project/features/rating_komplain/models/review.dart';
+import 'package:komah_project/features/rating_komplain/screens/complaint_detail_screen.dart';
+import 'package:komah_project/features/rating_komplain/screens/complaint_form_screen.dart';
+import 'package:komah_project/features/rating_komplain/screens/complaint_list_screen.dart';
+import 'package:komah_project/features/rating_komplain/screens/complaint_success_screen.dart';
+import 'package:komah_project/features/rating_komplain/screens/emergency_contact_form_screen.dart';
+import 'package:komah_project/features/rating_komplain/screens/emergency_contact_list_screen.dart';
+import 'package:komah_project/features/rating_komplain/screens/help_center_screen.dart';
+import 'package:komah_project/features/rating_komplain/screens/review_form_screen.dart';
+import 'package:komah_project/features/rating_komplain/screens/review_list_screen.dart';
+import 'package:komah_project/features/rating_komplain/screens/review_thank_you_screen.dart';
+import 'package:komah_project/features/rating_komplain/screens/share_trip_screen.dart';
 import '../models/item.dart';
 import '../models/order.dart';
 import '../screens/catatan_form_screen.dart';
@@ -82,6 +97,20 @@ class AppRoutes {
   static const String previewProof = '/payment-preview-proof';
   static const String paymentVerification = '/payment-verification';
   static const String paymentSuccess = '/payment-success';
+
+  // ── Modul 5: Pusat Bantuan (Rating, Komplain & Keselamatan) ──
+  static const String helpCenter = HelpCenterScreen.routeName;
+  static const String emergencyContacts = EmergencyContactListScreen.routeName;
+  static const String emergencyContactForm =
+      EmergencyContactFormScreen.routeName;
+  static const String reviews = ReviewListScreen.routeName;
+  static const String reviewForm = ReviewFormScreen.routeName;
+  static const String reviewThankYou = ReviewThankYouScreen.routeName;
+  static const String complaints = ComplaintListScreen.routeName;
+  static const String complaintForm = ComplaintFormScreen.routeName;
+  static const String complaintSuccess = ComplaintSuccessScreen.routeName;
+  static const String complaintDetail = ComplaintDetailScreen.routeName;
+  static const String shareTrip = ShareTripScreen.routeName;
 
   // ── Rute legacy (dipertahankan agar layar lama tetap kompilasi) ──
   static const String detail = '/detail';
@@ -246,6 +275,80 @@ class AppRoutes {
         return _page<void>(
           PaymentSuccessScreen(
             order: PaymentOrder.fromArgument(settings.arguments),
+          ),
+          settings,
+        );
+
+      // ── Modul 5: Pusat Bantuan & Kontak Darurat (FR-19) ──
+      case helpCenter:
+        return _page<void>(const HelpCenterScreen(), settings);
+      case emergencyContacts:
+        return _page<void>(const EmergencyContactListScreen(), settings);
+      case emergencyContactForm:
+        final args = settings.arguments;
+        return _page<bool>(
+          EmergencyContactFormScreen(
+            initialContact: args is EmergencyContact ? args : null,
+          ),
+          settings,
+        );
+      case reviews:
+        return _page<void>(const ReviewListScreen(), settings);
+      case reviewForm:
+        final args = settings.arguments;
+        return _page<bool>(
+          ReviewFormScreen(
+            args: args is ReviewFormArgs ? args : null,
+          ),
+          settings,
+        );
+      case reviewThankYou:
+        final args = settings.arguments;
+        return _page<void>(
+          ReviewThankYouScreen(
+            driverName: args is String && args.trim().isNotEmpty ? args : 'Budi',
+          ),
+          settings,
+        );
+      case complaints:
+        return _page<void>(const ComplaintListScreen(), settings);
+      case complaintForm:
+        final args = settings.arguments;
+        return _page<void>(
+          ComplaintFormScreen(
+            args: args is ComplaintFormArgs ? args : null,
+          ),
+          settings,
+        );
+      case complaintSuccess:
+        final args = settings.arguments;
+        return _page<void>(
+          ComplaintSuccessScreen(
+            complaintNumber:
+                args is String && args.trim().isNotEmpty ? args : '#KP-00521',
+          ),
+          settings,
+        );
+      case complaintDetail:
+        final args = settings.arguments;
+        if (args is ComplaintItem) {
+          return _page<void>(
+            ComplaintDetailScreen(initialComplaint: args),
+            settings,
+          );
+        }
+        if (args is String && args.trim().isNotEmpty) {
+          return _page<void>(
+            ComplaintDetailScreen(complaintCodeOrId: args.trim()),
+            settings,
+          );
+        }
+        return _page<void>(const ComplaintListScreen(), settings);
+      case shareTrip:
+        final args = settings.arguments;
+        return _page<void>(
+          ShareTripScreen(
+            initialTrip: args is M5OrderInfo ? args : null,
           ),
           settings,
         );

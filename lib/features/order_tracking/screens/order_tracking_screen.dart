@@ -12,6 +12,8 @@ import 'package:komah_project/features/order_tracking/widgets/outlined_action_bu
 import 'package:komah_project/features/order_tracking/widgets/route_map_painter.dart';
 import 'package:komah_project/features/order_tracking/widgets/status_chip.dart';
 import 'package:komah_project/features/order_tracking/widgets/tracking_bottom_sheet.dart';
+import 'package:komah_project/features/rating_komplain/models/m5_order_info.dart';
+import 'package:komah_project/routes/app_routes.dart';
 import 'package:provider/provider.dart';
 
 class OrderTrackingScreen extends StatelessWidget {
@@ -97,6 +99,26 @@ class OrderTrackingScreen extends StatelessWidget {
                   text: 'Hubungi / Chat',
                   icon: Icons.chat_bubble_outline_rounded,
                   onTap: () => _showFeedback(context, 'Fitur chat akan tersedia'),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                OutlinedActionButton(
+                  text: 'Bagikan Perjalanan',
+                  icon: Icons.share_outlined,
+                  onTap: () => Navigator.pushNamed(
+                    context,
+                    AppRoutes.shareTrip,
+                    arguments: M5OrderInfo(
+                      id: order.id,
+                      type: order.type,
+                      dateRaw: order.formattedDate,
+                      pickup: order.pickup,
+                      destination: order.destination,
+                      status: 'inProgress',
+                      driverName: driver.name,
+                      driverVehicle: driver.vehicle,
+                      driverPlate: driver.plate,
+                    ),
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 OrderSummaryCard(

@@ -43,7 +43,7 @@ android:name="com.google.firebase.messaging.default_notification_color"
 android:resource="@android:color/holo_green_dark" />
 <meta-data
 android:name="com.google.firebase.messaging.default_notification_channel_id"
-android:value="komah_high_importance_channel" />
+android:value="komah_fcm_popup_sound_v1" />
     </application>
     <uses-permission android:name="android.permission.CAMERA"/>
     <!-- Required to query activities that can process text, see:
@@ -55,6 +55,18 @@ android:value="komah_high_importance_channel" />
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="https"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO"/>
+            <data android:scheme="sms"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="sms"/>
         </intent>
     </queries>
     <uses-permission android:name="android.permission.INTERNET"/>

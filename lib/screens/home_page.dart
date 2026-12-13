@@ -222,6 +222,58 @@ class _HomePageState extends State<HomePage> {
               order: latest,
               onTap: () => _go(AppRoutes.orderDetail, args: latest),
             ),
+          const SizedBox(height: 16),
+          // ── Akses Modul 5: Pusat Bantuan (Ulasan, Komplain & Keselamatan) ──
+          InkWell(
+            onTap: () => _go(AppRoutes.helpCenter),
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: AppColors.infoBg,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      Icons.verified_user_outlined,
+                      size: 24,
+                      color: AppColors.purple,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Pusat Bantuan',
+                          style: AppTextStyles.cardTitle.copyWith(fontSize: 15),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Ulasan, komplain, kontak darurat & bagikan perjalanan',
+                          style: AppTextStyles.detailLabel,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: AppColors.purple,
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
       // [INPUT/EVENT] Tombol utama: memulai alur pemesanan.

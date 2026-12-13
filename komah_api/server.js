@@ -14,6 +14,10 @@ const {
   initCampusSpotsTables,
   registerCampusSpotRoutes,
 } = require('./routes/campus_spots');
+const {
+  initRatingKomplainTables,
+  registerRatingKomplainRoutes,
+} = require('./routes/rating_komplain');
 
 // ── Konfigurasi MySQL: sesuaikan jika berbeda ──
 const DB_CONFIG = {
@@ -376,11 +380,13 @@ async function start() {
   await initFavoriteAddressesTable(pool);
   await initOrderTrackingTables(pool);
   await initCampusSpotsTables(pool);
+  await initRatingKomplainTables(pool);
 
-  // Daftarkan rute tambahan (Alamat Favorit, Order Tracking, Titik Populer Kampus).
+  // Daftarkan rute tambahan (Alamat Favorit, Order Tracking, Titik Populer Kampus, Modul 5).
   registerFavoriteAddressRoutes(app, () => pool, wrap);
   registerOrderTrackingRoutes(app, () => pool, wrap);
   registerCampusSpotRoutes(app, () => pool, wrap);
+  registerRatingKomplainRoutes(app, () => pool, wrap);
 
   const PORT = 3000;
   app.listen(PORT, '0.0.0.0', () =>
