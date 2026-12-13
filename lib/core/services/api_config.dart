@@ -8,7 +8,8 @@ class ApiConfig {
   static const String _envBaseUrl = String.fromEnvironment('API_URL');
 
   static String get baseUrl {
-    if (_envBaseUrl.isNotEmpty) return _envBaseUrl;
+    final trimmed = _envBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    if (trimmed.isNotEmpty) return trimmed;
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       return 'http://10.0.2.2:3000';
     }

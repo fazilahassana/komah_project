@@ -29,20 +29,118 @@ const {
 
 const ORDER_UPDATES_TOPIC = 'komah_order_updates';
 
-// ── Konfigurasi MySQL: sesuaikan jika berbeda ──
-const DB_CONFIG = {
-  host: 'localhost',
-  port: 3306,
-  user: 'root',
-  password: '', // XAMPP/Laragon bawaan: kosong
-};
-const DB_NAME = 'komah';
+// ── Konfigurasi Database: otomatis mendukung MySQL Lokal (XAMPP/Laragon) & TiDB Cloud Serverless (Railway) ──
+function resolveDatabaseSettings() {
+  const dbUrl =
+    process.env.DATABASE_URL ||
+    process.env.TIDB_URL ||
+    process.env.MYSQL_URL ||
+    '';
+
+  let host =
+    process.env.DB_HOST ||
+    process.env.TIDB_HOST ||
+    process.env.MYSQLHOST ||
+    'localhost';
+  let port = Number(
+    process.env.DB_PORT ||
+      process.env.TIDB_PORT ||
+      process.env.MYSQLPORT ||
+      3306
+  );
+  let user =
+    process.env.DB_USER ||
+    process.env.TIDB_USER ||
+    process.env.MYSQLUSER ||
+    'root';
+  let password =
+    process.env.DB_PASSWORD ??
+    process.env.TIDB_PASSWORD ??
+    process.env.MYSQLPASSWORD ??
+    '';
+  let dbName =
+    process.env.DB_NAME ||
+    process.env.TIDB_DATABASE ||
+    process.env.MYSQLDATABASE ||
+    'komah';
+
+  if (dbUrl) {
+    try {
+      const parsed = new URL(dbUrl);
+      if (parsed.hostname) host = parsed.hostname;
+      if (parsed.port) port = Number(parsed.port);
+      if (parsed.username) user = decodeURIComponent(parsed.username);
+      if (parsed.password) password = decodeURIComponent(parsed.password);
+      const pathDb = parsed.pathname.replace(/^\/+/, '').trim();
+      if (pathDb) dbName = pathDb;
+    } catch (err) {
+      console.warn('Gagal mem-parsing DATABASE_URL, memakai variabel DB_*:', err.message);
+    }
+  }
+
+  const sslEnv = String(process.env.DB_SSL || '').trim().toLowerCase();
+  const needSsl =
+    sslEnv === 'true' ||
+    sslEnv === '1' ||
+    (sslEnv !== 'false' &&
+      sslEnv !== '0' &&
+      (host.includes('tidbcloud.com') || port === 4000));
+
+  const config = {
+    host,
+    port,
+    user,
+    password,
+    ...(needSsl
+      ? {
+          ssl: {
+            minVersion: 'TLSv1.2',
+            rejectUnauthorized:
+              process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false',
+          },
+        }
+      : {}),
+  };
+
+  return { config, dbName, needSsl };
+}
+
+const { config: DB_CONFIG, dbName: DB_NAME, needSsl: DB_USE_SSL } =
+  resolveDatabaseSettings();
 
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: '10mb' })); // foto dikirim base64 di dalam JSON
 
 let pool;
+
+// ── Endpoint Healthcheck untuk Railway & pengecekan koneksi lewat browser ──
+app.get('/', (req, res) => {
+  res.json({
+    ok: true,
+    service: 'KOMah REST API',
+    database: DB_NAME,
+    ssl: DB_USE_SSL,
+    ready: Boolean(pool),
+  });
+});
+
+app.get('/health', async (req, res) => {
+  try {
+    if (!pool) {
+      return res.status(503).json({ ok: false, message: 'Database pool belum siap.' });
+    }
+    await pool.query('SELECT 1');
+    res.json({
+      ok: true,
+      service: 'KOMah REST API',
+      database: DB_NAME,
+      ssl: DB_USE_SSL,
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
 
 const SERVICES = ['Antar Orang', 'Antar Makanan', 'Antar Barang'];
 const CANCELLABLE = ['waiting', 'driver_found', 'driver_on_the_way'];
@@ -630,13 +728,26 @@ app.put('/auth/password', wrap(async (req, res) => {
 
 // ── Siapkan database dan tabel, lalu jalankan server ──
 async function start() {
-  const boot = await mysql.createConnection(DB_CONFIG);
-  await boot.query(
-    `CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`
-  );
-  await boot.end();
+  try {
+    const boot = await mysql.createConnection(DB_CONFIG);
+    await boot.query(
+      `CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`
+    );
+    await boot.end();
+  } catch (bootErr) {
+    console.warn(
+      `Info init database (${DB_NAME}): ${bootErr.message}. Melanjutkan koneksi langsung ke database...`
+    );
+  }
 
-  pool = mysql.createPool({ ...DB_CONFIG, database: DB_NAME, connectionLimit: 10 });
+  pool = mysql.createPool({
+    ...DB_CONFIG,
+    database: DB_NAME,
+    connectionLimit: 10,
+    waitForConnections: true,
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 10000,
+  });
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS orders (
@@ -667,7 +778,7 @@ async function start() {
     await pool.query('ALTER TABLE orders ADD COLUMN weight_kg DOUBLE NULL');
     console.log('Kolom weight_kg ditambahkan.');
   } catch (e) {
-    if (e.errno !== 1060) throw e; // 1060 = kolom sudah ada, abaikan
+    if (e.errno !== 1060 && e.code !== 'ER_DUP_FIELDNAME') throw e;
   }
 
   await pool.query(`
@@ -693,7 +804,7 @@ async function start() {
     try {
       await pool.query(`ALTER TABLE users ADD COLUMN ${colDef}`);
     } catch (e) {
-      if (e.errno !== 1060) throw e;
+      if (e.errno !== 1060 && e.code !== 'ER_DUP_FIELDNAME') throw e;
     }
   }
 
@@ -735,9 +846,11 @@ async function start() {
   registerRatingKomplainRoutes(app, () => pool, wrap);
   registerPaymentRoutes(app, () => pool, wrap);
 
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
   app.listen(PORT, '0.0.0.0', () =>
-    console.log(`KOMah API (MySQL) berjalan di http://localhost:${PORT}`)
+    console.log(
+      `KOMah API (${DB_USE_SSL ? 'TiDB Cloud TLS' : 'MySQL'}) berjalan di port ${PORT} (DB: ${DB_CONFIG.host}:${DB_CONFIG.port}/${DB_NAME})`
+    )
   );
 }
 

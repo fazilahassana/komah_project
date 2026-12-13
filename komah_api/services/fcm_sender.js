@@ -24,11 +24,20 @@ function ensureFirebaseAdmin() {
       initialized = true;
       return true;
     }
-    const keyPath = process.env.GOOGLE_APPLICATION_CREDENTIALS || DEFAULT_KEY_PATH;
-    if (!fs.existsSync(keyPath)) {
-      return false;
+    let serviceAccount = null;
+    const inlineJson = (process.env.FIREBASE_SERVICE_ACCOUNT_JSON || '').trim();
+    const inlineB64 = (process.env.FIREBASE_SERVICE_ACCOUNT_BASE64 || '').trim();
+    if (inlineJson) {
+      serviceAccount = JSON.parse(inlineJson);
+    } else if (inlineB64) {
+      serviceAccount = JSON.parse(Buffer.from(inlineB64, 'base64').toString('utf8'));
+    } else {
+      const keyPath = process.env.GOOGLE_APPLICATION_CREDENTIALS || DEFAULT_KEY_PATH;
+      if (!fs.existsSync(keyPath)) {
+        return false;
+      }
+      serviceAccount = JSON.parse(fs.readFileSync(keyPath, 'utf8'));
     }
-    const serviceAccount = JSON.parse(fs.readFileSync(keyPath, 'utf8'));
     appMod.initializeApp({
       credential: appMod.cert(serviceAccount),
     });

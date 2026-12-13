@@ -104,7 +104,10 @@ async function initOrderTrackingTables(pool) {
       sort_order INT          NOT NULL DEFAULT 0
     ) CHARACTER SET utf8mb4
   `);
-  await pool.query('ALTER TABLE notifications MODIFY COLUMN id VARCHAR(120) NOT NULL');
+  // Pada TiDB Cloud, MODIFY COLUMN pada PRIMARY KEY tidak didukung (dan kolom sudah VARCHAR(120)).
+  try {
+    await pool.query('ALTER TABLE notifications MODIFY COLUMN id VARCHAR(120) NOT NULL');
+  } catch (_) {}
   await ensureColumn(pool, 'notifications', 'modul_asal', "VARCHAR(30) NOT NULL DEFAULT 'modul_1'");
 
   const [[{ orderCnt }]] = await pool.query('SELECT COUNT(*) AS orderCnt FROM tracking_orders');

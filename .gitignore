@@ -53,6 +53,8 @@ komah_api/komah.db
 node_modules/
 komah_api/firebase-service-account.json
 *firebase-adminsdk*.json
+.env
+komah_api/.env
 
 # Konfigurasi editor
 .vscode/
