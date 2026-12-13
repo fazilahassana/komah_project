@@ -13,6 +13,7 @@ import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
 import '../routes/app_routes.dart';
+import 'order_notification_service.dart';
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -66,6 +67,7 @@ class NotificationService {
 
   static const String fareUpdatesTopic = 'komah_fare_updates';
   static const String driverFoundTopic = 'komah_driver_found';
+  static const String orderUpdatesTopic = 'komah_order_updates';
   static const MethodChannel _soundChannel = MethodChannel(
     'com.example.komah_project/notification_sound',
   );
@@ -130,7 +132,11 @@ class NotificationService {
   }
 
   Future<void> _subscribeDefaultTopics() async {
-    for (final topic in const [fareUpdatesTopic, driverFoundTopic]) {
+    for (final topic in const [
+      fareUpdatesTopic,
+      driverFoundTopic,
+      orderUpdatesTopic,
+    ]) {
       try {
         await _messaging.subscribeToTopic(topic);
         debugPrint('Terdaftar topik FCM: $topic');
@@ -180,6 +186,22 @@ class NotificationService {
     });
   }
 
+  bool _isModul1OrderMessage(Map<String, dynamic> data, String? type) {
+    final source =
+        (data['modul_asal'] ?? data['sourceModule'])?.toString().trim();
+    if (source == 'modul_1') return true;
+    return type == 'orderCreated' ||
+        type == 'order_created' ||
+        type == 'created' ||
+        type == 'orderCancelled' ||
+        type == 'order_cancelled' ||
+        type == 'cancelled' ||
+        type == 'orderDriverFound' ||
+        type == 'orderStatusChanged' ||
+        type == 'order_status_changed' ||
+        type == 'pesanan';
+  }
+
   Future<void> _handleForegroundMessage(RemoteMessage message) async {
     final type = message.data['type']?.toString();
     if (_isDriverFoundType(type)) {
@@ -192,8 +214,30 @@ class NotificationService {
           now.difference(_lastDriverFoundAt!).inSeconds < 5) {
         return;
       }
+      _showInAppBanner(message);
+      await _showNativeSystemNotification(message);
+      return;
     }
-    _showInAppBanner(message);
+    if (_isModul1OrderMessage(message.data, type)) {
+      final title = message.notification?.title ??
+          (message.data['title'] as String?) ??
+          'Pembaruan Pesanan KOMah';
+      final body =
+          message.notification?.body ?? (message.data['body'] as String?) ?? '';
+      final orderRef =
+          (message.data['orderId'] ??
+                  message.data['orderNumber'] ??
+                  message.data['itemId'] ??
+                  '')
+              .toString();
+      await OrderNotificationService.instance.showIncomingFcmOrderPopup(
+        title: title,
+        body: body,
+        orderRef: orderRef,
+        eventKey: message.data['eventKey']?.toString(),
+      );
+      return;
+    }
     await _showNativeSystemNotification(message);
   }
 
@@ -686,11 +730,13 @@ class NotificationService {
       case 'orderCompleted':
       case 'order_completed':
       case 'completed':
-        nav.pushNamed(AppRoutes.orderCompleted);
-      case 'orderCreated':
-      case 'order_created':
-      case 'created':
-        nav.pushNamed(AppRoutes.notifications);
+        if (data != null && _isModul1OrderMessage(data, type)) {
+          final ref =
+              (orderId ?? data['orderNumber']?.toString() ?? '').trim();
+          unawaited(OrderNotificationService.instance.openOrderDetailByRef(ref));
+        } else {
+          nav.pushNamed(AppRoutes.orderCompleted);
+        }
       case 'driverFound':
       case 'driver_found':
       case 'driverDitemukan':
@@ -703,12 +749,30 @@ class NotificationService {
               'orderId': orderId.trim(),
           },
         );
+      case 'orderCreated':
+      case 'order_created':
+      case 'created':
+      case 'orderCancelled':
+      case 'order_cancelled':
+      case 'cancelled':
+      case 'orderDriverFound':
+      case 'orderStatusChanged':
+      case 'order_status_changed':
+      case 'pesanan':
+        final ref = (orderId ?? data?['orderNumber']?.toString() ?? '').trim();
+        unawaited(OrderNotificationService.instance.openOrderDetailByRef(ref));
       case 'driverHeadingToPickup':
       case 'driverArrived':
       case 'tripStarted':
       case 'tracking':
       case 'order_tracking':
-        nav.pushNamed(AppRoutes.orderTracking);
+        if (data != null && _isModul1OrderMessage(data, type)) {
+          final ref =
+              (orderId ?? data['orderNumber']?.toString() ?? '').trim();
+          unawaited(OrderNotificationService.instance.openOrderDetailByRef(ref));
+        } else {
+          nav.pushNamed(AppRoutes.orderTracking);
+        }
       case 'orderHistory':
       case 'order_history':
         nav.pushNamed(AppRoutes.orderHistory);

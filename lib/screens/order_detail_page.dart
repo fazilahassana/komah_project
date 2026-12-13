@@ -13,6 +13,7 @@ import 'package:provider/provider.dart';
 import '../models/order.dart';
 import '../repositories/order_repository.dart';
 import '../routes/app_routes.dart';
+import '../services/order_notification_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/info_banner.dart';
@@ -32,6 +33,28 @@ class OrderDetailPage extends StatefulWidget {
 
 class _OrderDetailPageState extends State<OrderDetailPage> {
   late Order _order = widget.order;
+
+  @override
+  void initState() {
+    super.initState();
+    OrderNotificationService.instance.latestUpdatedOrder
+        .addListener(_onRemoteOrderUpdated);
+  }
+
+  @override
+  void dispose() {
+    OrderNotificationService.instance.latestUpdatedOrder
+        .removeListener(_onRemoteOrderUpdated);
+    super.dispose();
+  }
+
+  void _onRemoteOrderUpdated() {
+    final updated = OrderNotificationService.instance.latestUpdatedOrder.value;
+    if (!mounted || updated == null || updated.id != _order.id) return;
+    if (updated.progress != _order.progress) {
+      setState(() => _order = updated);
+    }
+  }
 
   void _snack(String m) {
     ScaffoldMessenger.of(context)
@@ -73,10 +96,11 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
 
   Future<void> _advance() async {
     try {
+      final prevProgress = _order.progress;
       final next = await OrderRepository().advanceStatus(_order.id!);
       if (!mounted) return;
       setState(() => _order = next);
-      // [NOTIFICATION] Driver ditemukan.
+      // [NOTIFICATION] Driver ditemukan (Modul 3).
       if (next.progress == OrderProgress.driverFound) {
         final assigned = context.read<DriverProvider>().assignedDriverFor(next.id) ??
             DriverProvider.defaultDriver;
@@ -103,23 +127,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
           title: notification.title,
           body: notification.body,
         );
-      }
-      // [NOTIFICATION] Pesanan selesai.
-      if (next.progress == OrderProgress.done) {
-        final notification =
-            context.read<NotificationProvider>().addOrderFinished(
-                  orderId: '${next.id}',
-                  orderNumber: next.orderNumber ?? '-',
-                  service: next.service,
-                );
-        notificationService.showLocalNotificationBanner(
-          context: context,
-          title: notification.title,
-          body: notification.body,
-          type: 'orderCreated',
-          orderId: notification.orderId,
-          openNotificationsOnTap: true,
-        );
+      } else if (next.progress != prevProgress) {
+        // [NOTIFICATION] Perubahan status pesanan Modul 1 (Popup Sistem Android + Suara & FCM).
+        await OrderNotificationService.instance.notifyOrderStatusChanged(next);
       }
     } catch (e) {
       if (!mounted) return;

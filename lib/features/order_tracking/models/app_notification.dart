@@ -68,6 +68,14 @@ class AppNotification {
       case 'completed':
         return NotificationType.orderCompleted;
       case 'orderCreated':
+      case 'order_created':
+      case 'orderCancelled':
+      case 'order_cancelled':
+      case 'cancelled':
+      case 'orderDriverFound':
+      case 'orderStatusChanged':
+      case 'order_status_changed':
+      case 'pesanan':
         return NotificationType.orderCreated;
       case 'fareEstimateChanged':
       case 'fare_estimate_changed':

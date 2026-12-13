@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:komah_project/features/order_tracking/providers/notification_provider.dart';
-import 'package:komah_project/main.dart';
-import 'package:provider/provider.dart';
 
 import '../models/order.dart';
 import '../repositories/order_repository.dart';
+import '../services/order_notification_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/info_banner.dart';
@@ -75,20 +73,9 @@ class _OrderCancelPageState extends State<OrderCancelPage> {
       final cancelled =
           await OrderRepository().cancelOrder(widget.order.id!, reason);
       if (!mounted) return;
-      // [NOTIFICATION] Pesanan berhasil dibatalkan.
-      final notification =
-          context.read<NotificationProvider>().addOrderCancelled(
-                orderId: '${cancelled.id}',
-                orderNumber: cancelled.orderNumber ?? '-',
-                service: cancelled.service,
-              );
-      notificationService.showLocalNotificationBanner(
-        title: notification.title,
-        body: notification.body,
-        type: 'orderCreated',
-        orderId: notification.orderId,
-        openNotificationsOnTap: true,
-      );
+      // [NOTIFICATION] Pesanan berhasil dibatalkan (Popup Sistem Android + Suara & FCM).
+      await OrderNotificationService.instance.notifyOrderCancelled(cancelled);
+      if (!mounted) return;
       // [NAVIGATION/RESULT] Kembalikan Order yang sudah dibatalkan.
       Navigator.pop(context, cancelled);
     } catch (e) {

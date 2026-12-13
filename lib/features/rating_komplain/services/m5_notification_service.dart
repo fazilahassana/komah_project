@@ -79,7 +79,7 @@ class M5NotificationService {
           ),
         ),
         onDidReceiveNotificationResponse: (details) {
-          _handlePayloadTap(details.payload ?? '');
+          handlePayloadTap(details.payload ?? '');
         },
       );
       if (ok != true) return;
@@ -102,9 +102,9 @@ class M5NotificationService {
     }
   }
 
-  void _handlePayloadTap(String payload) {
+  bool handlePayloadTap(String payload) {
     final nav = _navigatorKey?.currentState;
-    if (nav == null) return;
+    if (nav == null) return false;
 
     if (payload.startsWith('complaint:')) {
       final codeOrId = payload.substring('complaint:'.length).trim();
@@ -113,13 +113,15 @@ class M5NotificationService {
       } else {
         nav.pushNamed(AppRoutes.complaints);
       }
-      return;
+      return true;
     }
 
     if (payload.startsWith('review:')) {
       nav.pushNamed(AppRoutes.reviews);
-      return;
+      return true;
     }
+
+    return false;
   }
 
   Future<bool> requestPermission() async {

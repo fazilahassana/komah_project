@@ -23,6 +23,8 @@ const {
   sendTopicNotification,
 } = require('./services/fcm_sender');
 
+const ORDER_UPDATES_TOPIC = 'komah_order_updates';
+
 // ── Konfigurasi MySQL: sesuaikan jika berbeda ──
 const DB_CONFIG = {
   host: 'localhost',
@@ -142,6 +144,81 @@ async function byId(id) {
   return rows[0] || null;
 }
 
+// ── Helper Notifikasi FCM Modul 1 (PRD: pesanan dibuat, dibatalkan & perubahan status) ──
+function buildOrderNotificationMeta(row, eventKind) {
+  const num = row.order_number || `#KMH-${row.id}`;
+  const service = row.service || 'Pesanan';
+  if (eventKind === 'created') {
+    return {
+      title: 'Pesanan berhasil dibuat',
+      body: `${service} ${num} sedang mencari driver.`,
+      type: 'orderCreated',
+    };
+  }
+  if (eventKind === 'cancelled' || row.status === 'cancelled') {
+    return {
+      title: 'Pesanan dibatalkan',
+      body: `${service} ${num} berhasil dibatalkan.`,
+      type: 'orderCancelled',
+    };
+  }
+  switch (row.status) {
+    case 'driver_found':
+      return {
+        title: 'Driver ditemukan',
+        body: `Driver telah menerima pesanan ${num} (${service}).`,
+        type: 'orderDriverFound',
+      };
+    case 'driver_on_the_way':
+      return {
+        title: 'Driver menuju lokasi jemput',
+        body: `Driver pesanan ${num} sedang bergerak ke ${row.pickup}.`,
+        type: 'driverHeadingToPickup',
+      };
+    case 'in_progress':
+      return {
+        title: 'Perjalanan dimulai',
+        body: `${service} ${num} sedang diantar menuju ${row.destination}.`,
+        type: 'tripStarted',
+      };
+    case 'done':
+      return {
+        title: 'Pesanan selesai',
+        body: `${service} ${num} sudah selesai. Terima kasih!`,
+        type: 'orderCompleted',
+      };
+    default:
+      return {
+        title: 'Status pesanan diperbarui',
+        body: `Status ${service} ${num} telah diperbarui.`,
+        type: 'orderStatusChanged',
+      };
+  }
+}
+
+async function pushOrderFcmIfReady(row, eventKind) {
+  if (!row || !isFcmReady()) return false;
+  const meta = buildOrderNotificationMeta(row, eventKind);
+  const eventKey = `${row.id}:${eventKind}:${row.status}`;
+  const result = await sendTopicNotification({
+    topic: ORDER_UPDATES_TOPIC,
+    title: meta.title,
+    body: meta.body,
+    data: {
+      type: meta.type,
+      modul_asal: 'modul_1',
+      sourceModule: 'modul_1',
+      orderId: String(row.id),
+      orderNumber: row.order_number || '',
+      status: row.status || '',
+      eventKey,
+      title: meta.title,
+      body: meta.body,
+    },
+  });
+  return Boolean(result && result.ok);
+}
+
 // ── POST /orders : buat pesanan (FR-01) ──
 app.post('/orders', wrap(async (req, res) => {
   const error = validateOrder(req.body);
@@ -171,7 +248,9 @@ app.post('/orders', wrap(async (req, res) => {
       result.insertId,
     ]);
     await conn.commit();
-    res.status(201).json(toJson(await byId(result.insertId)));
+    const createdRow = await byId(result.insertId);
+    const fcmSent = await pushOrderFcmIfReady(createdRow, 'created');
+    res.status(201).json({ ...toJson(createdRow), fcmSent });
   } catch (e) {
     await conn.rollback();
     throw e;
@@ -240,7 +319,9 @@ app.patch('/orders/:id/cancel', wrap(async (req, res) => {
     `UPDATE orders SET status = 'cancelled', cancel_reason = ?, updated_at = ? WHERE id = ?`,
     [reason, new Date().toISOString(), row.id]
   );
-  res.json(toJson(await byId(row.id)));
+  const cancelledRow = await byId(row.id);
+  const fcmSent = await pushOrderFcmIfReady(cancelledRow, 'cancelled');
+  res.json({ ...toJson(cancelledRow), fcmSent });
 }));
 
 // ── PATCH /orders/:id/advance : simulasi driver (FR-04) ──
@@ -255,27 +336,54 @@ app.patch('/orders/:id/advance', wrap(async (req, res) => {
   await pool.execute('UPDATE orders SET status = ?, updated_at = ? WHERE id = ?', [
     nextStatus, new Date().toISOString(), row.id,
   ]);
-  const updated = await byId(row.id);
+  const updatedRow = await byId(row.id);
+  let fcmSent = false;
   if (nextStatus === 'driver_found' && isFcmReady()) {
-    const orderNumber = updated.order_number || `#KM-${updated.id}`;
+    const orderNumber = updatedRow.order_number || `#KM-${updatedRow.id}`;
     sendTopicNotification({
       topic: 'komah_driver_found',
       title: 'Driver Ditemukan!',
-      body: `Driver menerima pesanan ${updated.service} (${orderNumber}) dan segera menuju lokasi penjemputan.`,
+      body: `Driver menerima pesanan ${updatedRow.service} (${orderNumber}) dan segera menuju lokasi penjemputan.`,
       data: {
         type: 'driver_found',
         modul_asal: 'modul_3',
-        orderId: String(updated.id),
+        orderId: String(updatedRow.id),
         orderNumber,
         driverId: '1',
         driverName: 'Budi',
-        service: updated.service,
-        pickup: updated.pickup || '',
-        destination: updated.destination || '',
+        service: updatedRow.service,
+        pickup: updatedRow.pickup || '',
+        destination: updatedRow.destination || '',
       },
     }).catch(() => {});
+    fcmSent = true;
+  } else {
+    fcmSent = await pushOrderFcmIfReady(updatedRow, 'status_changed');
   }
-  res.json(toJson(updated));
+  res.json({ ...toJson(updatedRow), fcmSent });
+}));
+
+// ── GET /orders/:id/demo-advance : majukan status pesanan lewat browser untuk demo ──
+app.get('/orders/:id/demo-advance', wrap(async (req, res) => {
+  const row = await byId(req.params.id);
+  if (!row) return res.status(404).json({ message: 'Pesanan tidak ditemukan.' });
+
+  const at = FLOW.indexOf(row.status);
+  if (at < 0 || at === FLOW.length - 1) {
+    return res.json({ message: 'Status pesanan sudah di tahap akhir.', order: toJson(row) });
+  }
+
+  const nextStatus = FLOW[at + 1];
+  await pool.execute('UPDATE orders SET status = ?, updated_at = ? WHERE id = ?', [
+    nextStatus, new Date().toISOString(), row.id,
+  ]);
+  const updatedRow = await byId(row.id);
+  const fcmSent = await pushOrderFcmIfReady(updatedRow, 'status_changed');
+  res.json({
+    message: `Status pesanan ${updatedRow.order_number} maju ke ${updatedRow.status}`,
+    fcmSent,
+    order: toJson(updatedRow),
+  });
 }));
 
 // ── Auth: normalisasi & validasi ──

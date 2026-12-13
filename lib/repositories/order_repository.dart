@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../core/services/api_config.dart';
 import '../models/order.dart';
 import 'auth_repository.dart';
 
@@ -22,15 +22,8 @@ class OrderRepository {
   factory OrderRepository() => _instance;
   OrderRepository._();
 
-  // Chrome: localhost. Emulator Android: 10.0.2.2.
-  // HP asli: ganti dengan IP laptop, contoh 'http://192.168.1.5:3000'.
-  static String get baseUrl {
-    if (kIsWeb) return 'http://localhost:3000';
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      return 'http://10.0.2.2:3000';
-    }
-    return 'http://localhost:3000';
-  }
+  // Mengikuti ApiConfig.baseUrl agar mendukung emulator (10.0.2.2) maupun Railway (--dart-define=API_URL=...).
+  static String get baseUrl => ApiConfig.baseUrl;
 
   static const _headers = {'Content-Type': 'application/json'};
 

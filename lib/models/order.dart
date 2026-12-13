@@ -64,6 +64,7 @@ class Order {
   final DateTime? updatedAt;
   final OrderProgress progress;
   final String? cancelReason;
+  final bool fcmSent;
 
   const Order({
     this.id,
@@ -83,6 +84,7 @@ class Order {
     this.updatedAt,
     this.progress = OrderProgress.waiting,
     this.cancelReason,
+    this.fcmSent = false,
   });
 
   bool get isFood => service == 'Antar Makanan';
@@ -137,6 +139,7 @@ class Order {
       updatedAt: DateTime.tryParse(j['updatedAt'] ?? '')?.toLocal(),
       progress: _progressFromApi(j['status'] as String?),
       cancelReason: j['cancelReason'] as String?,
+      fcmSent: j['fcmSent'] == true,
     );
   }
 

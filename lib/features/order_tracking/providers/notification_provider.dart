@@ -231,11 +231,12 @@ class NotificationProvider extends ChangeNotifier {
     }
     return created;
   }
-    AppNotification _orderEvent({
+  AppNotification _orderEvent({
     required String prefix,
     required String title,
     required String body,
     required String orderId,
+    String typeRaw = 'orderCreated',
   }) {
     final now = DateTime.now();
     final hh = now.hour.toString().padLeft(2, '0');
@@ -245,12 +246,18 @@ class NotificationProvider extends ChangeNotifier {
       title: title,
       body: body,
       timeLabel: '$hh.$mm',
-      type: NotificationType.orderCreated, // tap -> buka detail pesanan
+      type: NotificationType.orderCreated, // tap -> buka detail pesanan Modul 1
       orderId: orderId,
+      sourceModule: 'modul_1',
+      isRead: false,
     );
     add(n);
+    if (enableApi) {
+      unawaited(_saveIncomingRemote(n, typeRaw));
+    }
     return n;
   }
+
   AppNotification addOrderCancelled({
     required String orderId,
     required String orderNumber,
@@ -261,6 +268,7 @@ class NotificationProvider extends ChangeNotifier {
         title: 'Pesanan dibatalkan',
         body: '$service $orderNumber berhasil dibatalkan.',
         orderId: orderId,
+        typeRaw: 'orderCancelled',
       );
 
   AppNotification addDriverFound({
@@ -312,5 +320,20 @@ class NotificationProvider extends ChangeNotifier {
         title: 'Pesanan selesai',
         body: '$service $orderNumber sudah selesai. Terima kasih!',
         orderId: orderId,
+        typeRaw: 'orderCompleted',
+      );
+
+  AppNotification addOrderStatusChanged({
+    required String orderId,
+    required String title,
+    required String body,
+    String typeRaw = 'orderStatusChanged',
+  }) =>
+      _orderEvent(
+        prefix: 'status',
+        title: title,
+        body: body,
+        orderId: orderId,
+        typeRaw: typeRaw,
       );
 }

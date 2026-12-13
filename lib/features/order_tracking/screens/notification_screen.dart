@@ -137,15 +137,28 @@ class _NotificationScreenState extends State<NotificationScreen> {
 
     if (item.type == NotificationType.orderCreated) {
       final repo = OrderRepository();
-      var matches = repo.orders.where((o) => '${o.id}' == item.orderId);
+      final target = item.orderId.trim().toLowerCase();
+      bool matchesOrder(dynamic o) =>
+          '${o.id}' == item.orderId.trim() ||
+          ((o.orderNumber as String?) ?? '').trim().toLowerCase() == target;
+
+      var matches = repo.orders.where(matchesOrder);
       if (matches.isEmpty) {
         try {
           await repo.loadOrders();
         } catch (_) {}
-        matches = repo.orders.where((o) => '${o.id}' == item.orderId);
+        matches = repo.orders.where(matchesOrder);
       }
       if (!context.mounted) return;
       if (matches.isEmpty) {
+        if (repo.orders.isNotEmpty && target.isEmpty) {
+          Navigator.pushNamed(
+            context,
+            AppRoutes.orderDetail,
+            arguments: repo.orders.first,
+          );
+          return;
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Pesanan tidak ditemukan.')),
         );

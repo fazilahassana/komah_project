@@ -19,8 +19,9 @@ import 'package:komah_project/repositories/order_repository.dart';
 import 'package:provider/provider.dart';
 import 'firebase_options.dart';
 import 'routes/app_routes.dart';
-import 'services/payment_notification_service.dart';
 import 'services/notification_service.dart';
+import 'services/order_notification_service.dart';
+import 'services/payment_notification_service.dart';
 import 'theme/app_colors.dart';
 
 /// Kunci navigator global untuk berpindah layar saat notifikasi FCM ditekan.
@@ -71,7 +72,9 @@ final NotificationService notificationService = NotificationService(
     final typeRaw =
         (message.data['type'] as String?) ?? 'driverHeadingToPickup';
     final orderId =
-        ((message.data['orderId'] ?? message.data['itemId']) as String?) ??
+        ((message.data['orderId'] ??
+                message.data['orderNumber'] ??
+                message.data['itemId']) as String?) ??
         (typeRaw == 'fareEstimateChanged' ? '' : '#KM-02418');
     final sourceModule =
         (message.data['modul_asal'] ?? message.data['sourceModule']) as String?;
@@ -99,6 +102,12 @@ Future<void> main() async {
     navigatorKey: navigatorKey,
   );
   await M5NotificationService.instance.initialize();
+  OrderNotificationService.instance.attach(
+    notificationProvider: _notificationProvider,
+    navigatorKey: navigatorKey,
+  );
+  await OrderNotificationService.instance.initialize();
+  OrderNotificationService.instance.startOrderStatusPolling();
   _complaintProvider
     ..loadComplaints()
     ..startStatusPolling();
