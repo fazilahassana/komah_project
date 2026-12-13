@@ -178,7 +178,7 @@ class NotificationProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void addOrderCreated({
+  AppNotification addOrderCreated({
     required String orderId,
     required String orderNumber,
     required String service,
@@ -186,13 +186,64 @@ class NotificationProvider extends ChangeNotifier {
     final now = DateTime.now();
     final hh = now.hour.toString().padLeft(2, '0');
     final mm = now.minute.toString().padLeft(2, '0');
-    add(AppNotification(
+    final created = AppNotification(
       id: 'created-$orderId-${now.microsecondsSinceEpoch}',
       title: 'Pesanan berhasil dibuat',
       body: '$service $orderNumber sedang mencari driver.',
       timeLabel: '$hh.$mm',
       type: NotificationType.orderCreated,
       orderId: orderId,
-    ));
+      sourceModule: 'modul_1',
+      isRead: false,
+    );
+    _items.insert(0, created);
+    notifyListeners();
+    if (enableApi) {
+      unawaited(_saveIncomingRemote(created, 'orderCreated'));
+    }
+    return created;
   }
+    AppNotification _orderEvent({
+    required String prefix,
+    required String title,
+    required String body,
+    required String orderId,
+  }) {
+    final now = DateTime.now();
+    final hh = now.hour.toString().padLeft(2, '0');
+    final mm = now.minute.toString().padLeft(2, '0');
+    final n = AppNotification(
+      id: '$prefix-$orderId-${now.microsecondsSinceEpoch}',
+      title: title,
+      body: body,
+      timeLabel: '$hh.$mm',
+      type: NotificationType.orderCreated, // tap -> buka detail pesanan
+      orderId: orderId,
+    );
+    add(n);
+    return n;
+  }
+  AppNotification addOrderCancelled({
+    required String orderId,
+    required String orderNumber,
+    required String service,
+  }) =>
+      _orderEvent(
+        prefix: 'cancelled',
+        title: 'Pesanan dibatalkan',
+        body: '$service $orderNumber berhasil dibatalkan.',
+        orderId: orderId,
+      );
+
+  AppNotification addOrderFinished({
+    required String orderId,
+    required String orderNumber,
+    required String service,
+  }) =>
+      _orderEvent(
+        prefix: 'finished',
+        title: 'Pesanan selesai',
+        body: '$service $orderNumber sudah selesai. Terima kasih!',
+        orderId: orderId,
+      );
 }

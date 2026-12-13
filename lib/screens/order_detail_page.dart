@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:komah_project/features/driver_selection/providers/driver_provider.dart';
 import 'package:komah_project/features/order_tracking/models/driver.dart';
+import 'package:komah_project/features/order_tracking/providers/notification_provider.dart';
+import 'package:komah_project/main.dart';
 import 'package:komah_project/features/order_tracking/providers/order_provider.dart';
 import 'package:komah_project/features/rating_komplain/models/complaint.dart';
 import 'package:komah_project/features/rating_komplain/models/m5_order_info.dart';
@@ -73,6 +75,23 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       final next = await OrderRepository().advanceStatus(_order.id!);
       if (!mounted) return;
       setState(() => _order = next);
+      // [NOTIFICATION] Pesanan selesai.
+      if (next.progress == OrderProgress.done) {
+        final notification =
+            context.read<NotificationProvider>().addOrderFinished(
+                  orderId: '${next.id}',
+                  orderNumber: next.orderNumber ?? '-',
+                  service: next.service,
+                );
+        notificationService.showLocalNotificationBanner(
+          context: context,
+          title: notification.title,
+          body: notification.body,
+          type: 'orderCreated',
+          orderId: notification.orderId,
+          openNotificationsOnTap: true,
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       _snack(e.toString().replaceFirst('Exception: ', ''));

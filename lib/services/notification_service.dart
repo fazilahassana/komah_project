@@ -377,6 +377,10 @@ class NotificationService {
       case 'order_completed':
       case 'completed':
         nav.pushNamed(AppRoutes.orderCompleted);
+      case 'orderCreated':
+      case 'order_created':
+      case 'created':
+        nav.pushNamed(AppRoutes.notifications);
       case 'driverHeadingToPickup':
       case 'driverArrived':
       case 'tripStarted':

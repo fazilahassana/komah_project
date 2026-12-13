@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:komah_project/features/order_tracking/providers/notification_provider.dart';
+import 'package:komah_project/main.dart';
 import 'package:provider/provider.dart';
 
 import '../data/service_catalog.dart';
@@ -43,12 +44,21 @@ class _ProcessingPageState extends State<ProcessingPage> {
       final saved = await _repository.createOrder(widget.order);
       if (!mounted) return; // halaman bisa saja sudah ditutup
  
-  // [NOTIFICATION] Pesanan berhasil dibuat.
-        context.read<NotificationProvider>().addOrderCreated(
-              orderId: '${saved.id}',
-              orderNumber: saved.orderNumber ?? '-',
-              service: saved.service,
-            );
+      // [NOTIFICATION] Pesanan berhasil dibuat.
+      final notification =
+          context.read<NotificationProvider>().addOrderCreated(
+                orderId: '${saved.id}',
+                orderNumber: saved.orderNumber ?? '-',
+                service: saved.service,
+              );
+      notificationService.showLocalNotificationBanner(
+        context: context,
+        title: notification.title,
+        body: notification.body,
+        type: 'orderCreated',
+        orderId: notification.orderId,
+        openNotificationsOnTap: true,
+      );
             
       setState(() => _status = OrderStatus.success);
 
