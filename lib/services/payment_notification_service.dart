@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../features/payment/models/payment_data.dart';
@@ -54,16 +53,10 @@ class PaymentNotificationService {
             ?.createNotificationChannel(_channel);
       }
       _initialized = true;
-    } on PlatformException catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       debugPrint(
         'Inisialisasi notifikasi pembayaran gagal: $error\n$stackTrace',
       );
-    } on MissingPluginException catch (error, stackTrace) {
-      debugPrint(
-        'Plugin notifikasi pembayaran tidak tersedia: $error\n$stackTrace',
-      );
-    } on UnsupportedError catch (error, stackTrace) {
-      debugPrint('Notifikasi pembayaran tidak didukung: $error\n$stackTrace');
     }
   }
 
@@ -101,16 +94,8 @@ class PaymentNotificationService {
 
       _permissionGranted = granted == true;
       return _permissionGranted;
-    } on PlatformException catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       debugPrint('Permintaan izin notifikasi gagal: $error\n$stackTrace');
-      return false;
-    } on MissingPluginException catch (error, stackTrace) {
-      debugPrint(
-        'Plugin notifikasi pembayaran tidak tersedia: $error\n$stackTrace',
-      );
-      return false;
-    } on UnsupportedError catch (error, stackTrace) {
-      debugPrint('Izin notifikasi tidak didukung: $error\n$stackTrace');
       return false;
     }
   }
@@ -141,21 +126,10 @@ class PaymentNotificationService {
         ),
       );
       return true;
-    } on PlatformException catch (error, stackTrace) {
+    } on Object catch (error, stackTrace) {
       debugPrint(
         'Notifikasi pembayaran gagal ditampilkan: $error\n$stackTrace',
       );
-      return false;
-    } on MissingPluginException catch (error, stackTrace) {
-      debugPrint(
-        'Plugin notifikasi pembayaran tidak tersedia: $error\n$stackTrace',
-      );
-      return false;
-    } on UnsupportedError catch (error, stackTrace) {
-      debugPrint('Notifikasi pembayaran tidak didukung: $error\n$stackTrace');
-      return false;
-    } on StateError catch (error, stackTrace) {
-      debugPrint('Notifikasi pembayaran gagal disiapkan: $error\n$stackTrace');
       return false;
     }
   }

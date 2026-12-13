@@ -7,6 +7,39 @@ enum PaymentMethod { qris, cash }
 
 enum PaymentStatus { pending, verifying, verified }
 
+class PaymentRecord {
+  const PaymentRecord({
+    required this.paymentCode,
+    required this.orderId,
+    required this.method,
+    required this.amount,
+    required this.status,
+    required this.createdAt,
+  });
+
+  final String paymentCode;
+  final String orderId;
+  final String method;
+  final int amount;
+  final String status;
+  final DateTime createdAt;
+
+  String get methodLabel => method.toLowerCase() == 'cash' ? 'Cash' : 'QRIS';
+
+  factory PaymentRecord.fromJson(Map<String, dynamic> json) {
+    return PaymentRecord(
+      paymentCode: (json['paymentCode'] as String?) ?? '-',
+      orderId: (json['orderId'] as String?) ?? '',
+      method: (json['method'] as String?) ?? 'qris',
+      amount: (json['amount'] as num?)?.toInt() ?? 0,
+      status: (json['status'] as String?) ?? 'verified',
+      createdAt:
+          DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
+          DateTime.now(),
+    );
+  }
+}
+
 class PaymentOrder {
   const PaymentOrder({
     required this.id,
@@ -15,6 +48,7 @@ class PaymentOrder {
     required this.pickup,
     required this.destination,
     required this.totalCost,
+    this.driverName,
   });
 
   final String id;
@@ -23,6 +57,7 @@ class PaymentOrder {
   final String pickup;
   final String destination;
   final int totalCost;
+  final String? driverName;
 
   factory PaymentOrder.fromArgument(Object? argument) {
     if (argument is PaymentOrder) return argument;
@@ -34,6 +69,7 @@ class PaymentOrder {
         pickup: argument.pickup,
         destination: argument.destination,
         totalCost: argument.totalCost,
+        driverName: argument.driver?.name,
       );
     }
     if (argument is app_order.Order && argument.id != null) {

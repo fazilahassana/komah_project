@@ -3,9 +3,11 @@ import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 import 'package:komah_project/core/widgets/komah_header.dart';
+import 'package:komah_project/features/order_tracking/providers/notification_provider.dart';
 import 'package:komah_project/features/payment/models/payment_data.dart';
 import 'package:komah_project/features/payment/providers/payment_provider.dart';
 import 'package:komah_project/features/payment/widgets/payment_widgets.dart';
+import 'package:komah_project/main.dart';
 import 'package:komah_project/routes/app_routes.dart';
 import 'package:komah_project/services/payment_notification_service.dart';
 import 'package:provider/provider.dart';
@@ -33,19 +35,46 @@ class _PaymentVerificationScreenState extends State<PaymentVerificationScreen> {
   Future<void> _verifyPayment() async {
     if (_checking) return;
     final provider = context.read<PaymentProvider>();
+    NotificationProvider? notifProvider;
+    try {
+      notifProvider = context.read<NotificationProvider>();
+    } catch (_) {}
+
+    final method = provider.selectedMethod ?? PaymentMethod.qris;
+    final methodLabel = method == PaymentMethod.cash ? 'Cash' : 'QRIS';
+
     setState(() {
       _checking = true;
       _errorMessage = null;
     });
     try {
-      await provider.verifyPayment();
+      await provider.verifyAndRecordPayment();
+
+      if (notifProvider != null) {
+        final notif = notifProvider.addPaymentSuccess(
+          orderId: widget.order.id,
+          formattedAmount: widget.order.formattedTotalCost,
+          methodLabel: methodLabel,
+        );
+        if (mounted) {
+          notificationService.showLocalNotificationBanner(
+            context: context,
+            title: notif.title,
+            body: notif.body,
+            type: 'orderCompleted',
+            orderId: widget.order.id,
+            openNotificationsOnTap: true,
+          );
+        }
+      }
+
       final notificationShown = await PaymentNotificationService.instance
           .showPaymentConfirmed(widget.order);
-      if (!notificationShown && mounted) {
+      if (!notificationShown && mounted && notifProvider == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'Pembayaran demo berhasil, tetapi notifikasi perangkat tidak aktif.',
+              'Pembayaran berhasil, tetapi notifikasi perangkat tidak aktif.',
             ),
           ),
         );
@@ -73,13 +102,13 @@ class _PaymentVerificationScreenState extends State<PaymentVerificationScreen> {
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<PaymentProvider>();
-    final isQris = provider.selectedMethod == PaymentMethod.qris;
+    final isQris = (provider.selectedMethod ?? PaymentMethod.qris) == PaymentMethod.qris;
     return KomahScaffold(
       title: 'Verifikasi Pembayaran',
       subtitle:
           isQris
-              ? 'Status pembayaran demo sedang disimulasikan.'
-              : 'Konfirmasi pembayaran tunai secara lokal untuk demo.',
+              ? 'Pembayaran QRIS sedang diverifikasi.'
+              : 'Konfirmasi pembayaran tunai sedang diproses.',
       showBrand: false,
       progressWidget: const PaymentProgress(step: 3),
       onBack: () => Navigator.maybePop(context),
@@ -112,8 +141,8 @@ class _PaymentVerificationScreenState extends State<PaymentVerificationScreen> {
             Text(
               _errorMessage ??
                   (isQris
-                      ? 'Verifikasi ini hanya simulasi dan tidak menghubungi bank.'
-                      : 'Kamu akan diarahkan setelah konfirmasi pembayaran demo.'),
+                      ? 'Memverifikasi pembayaran QRIS bersama driver.'
+                      : 'Kamu akan diarahkan setelah konfirmasi pembayaran.'),
               textAlign: TextAlign.center,
               style: AppTextStyles.bodyMuted,
             ),

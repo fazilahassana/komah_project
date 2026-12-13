@@ -7,6 +7,7 @@ import 'package:komah_project/core/widgets/komah_header.dart';
 import 'package:komah_project/features/payment/models/payment_data.dart';
 import 'package:komah_project/features/payment/widgets/payment_widgets.dart';
 import 'package:komah_project/routes/app_routes.dart';
+import 'package:komah_project/services/payment_notification_service.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 class PaymentQrisScreen extends StatefulWidget {
@@ -46,10 +47,12 @@ class _PaymentQrisScreenState extends State<PaymentQrisScreen> {
     }
   }
 
-  void _openProofUpload() {
+  Future<void> _confirmQrisPayment() async {
+    await PaymentNotificationService.instance.requestPermission();
+    if (!mounted) return;
     Navigator.pushNamed(
       context,
-      AppRoutes.uploadProof,
+      AppRoutes.paymentVerification,
       arguments: widget.order,
     );
   }
@@ -188,17 +191,28 @@ class _PaymentQrisScreenState extends State<PaymentQrisScreen> {
             ),
             const SizedBox(height: AppSpacing.md),
             Text(
-              'KOMah demo tidak memproses pembayaran. Setelah scan, selesaikan pembayaran melalui aplikasi bank/e-wallet dan unggah bukti transaksi.',
+              'Arahkan kamera ke QRIS milik driver, lalu selesaikan pembayaran langsung di depan driver.',
               textAlign: TextAlign.center,
               style: AppTextStyles.cardSubtitle,
             ),
             const SizedBox(height: AppSpacing.lg),
-            if (scanComplete)
+            if (scanComplete) ...[
               GradientButton(
-                text: 'Upload Bukti Pembayaran',
-                onTap: _openProofUpload,
-              )
-            else ...[
+                text: 'Konfirmasi Pembayaran',
+                onTap: _confirmQrisPayment,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              TextButton(
+                onPressed: () async {
+                  setState(() {
+                    _scannedValue = null;
+                    _scanError = null;
+                  });
+                  await _scannerController.start();
+                },
+                child: const Text('Scan ulang'),
+              ),
+            ] else ...[
               OutlinedButton.icon(
                 onPressed: () async {
                   await _scannerController.toggleTorch();
@@ -214,11 +228,11 @@ class _PaymentQrisScreenState extends State<PaymentQrisScreen> {
                 },
                 child: const Text('Scan ulang'),
               ),
-              TextButton(
-                onPressed: _openProofUpload,
-                child: const Text(
-                  'Lanjutkan jika QR sudah dibayar di aplikasi lain',
-                ),
+              const SizedBox(height: AppSpacing.xs),
+              PaymentOutlineButton(
+                text: 'Sudah Scan & Bayar ke Driver',
+                icon: Icons.check_circle_outline_rounded,
+                onPressed: _confirmQrisPayment,
               ),
             ],
           ],

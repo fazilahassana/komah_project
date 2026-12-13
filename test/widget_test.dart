@@ -22,7 +22,10 @@ import 'package:komah_project/features/order_tracking/screens/notification_scree
 import 'package:komah_project/features/order_tracking/screens/order_history_screen.dart';
 import 'package:komah_project/features/order_tracking/screens/order_tracking_screen.dart';
 import 'package:komah_project/models/order.dart' as app_order;
+import 'package:komah_project/features/payment/models/payment_data.dart';
 import 'package:komah_project/features/payment/providers/payment_provider.dart';
+import 'package:komah_project/features/payment/screens/payment_method_screen.dart';
+import 'package:komah_project/features/payment/screens/payment_qris_screen.dart';
 import 'package:komah_project/routes/app_routes.dart';
 import 'package:komah_project/screens/order_form_page.dart';
 import 'package:komah_project/utils/location_helper.dart';
@@ -33,6 +36,7 @@ Widget _buildTestApp({
   List<FavoriteAddress>? initialAddresses,
   List<AppNotification>? initialNotifications,
   List<Order>? initialOrders,
+  PaymentProvider? paymentProvider,
 }) {
   return MultiProvider(
     providers: [
@@ -53,7 +57,9 @@ Widget _buildTestApp({
           enableApi: false,
         ),
       ),
-      ChangeNotifierProvider(create: (_) => PaymentProvider()),
+      ChangeNotifierProvider(
+        create: (_) => paymentProvider ?? PaymentProvider(enableApi: false),
+      ),
       ChangeNotifierProvider(
         create: (_) => CampusSpotProvider(enableApi: false),
       ),
@@ -329,13 +335,16 @@ void main() {
     await tester.tap(find.byIcon(Icons.copy_rounded));
     await tester.pumpAndSettle();
     expect(find.text('ID pesanan disalin'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
 
     await tester.drag(find.byType(ListView), const Offset(0, -200));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Hubungi / Chat'));
     await tester.pumpAndSettle();
-    expect(find.text('Fitur chat akan tersedia'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 5));
+    expect(find.byType(DriverChatScreen), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byIcon(Icons.arrow_back_rounded));
@@ -870,6 +879,8 @@ void main() {
     expect(find.text('Pelacakan Pesanan'), findsOneWidget);
     expect(find.text('#KMH00125'), findsWidgets);
     expect(find.text('Nadia'), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pumpAndSettle();
     expect(find.text('Fakultas Teknologi Informasi'), findsOneWidget);
     expect(find.text('Perpustakaan Pusat UNAND'), findsOneWidget);
   });
@@ -1048,5 +1059,114 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1200));
     await tester.pumpAndSettle();
     expect(find.textContaining('Saya sudah dekat kak'), findsOneWidget);
+  });
+
+  testWidgets('PaymentMethodScreen supports Cash payment and records paid status',
+      (WidgetTester tester) async {
+    final payment = PaymentProvider(enableApi: false);
+    final order = PaymentOrder(
+      id: '#KMH00199',
+      type: 'Antar Orang',
+      date: DateTime(2026, 12, 13),
+      pickup: 'Fakultas Teknologi Informasi',
+      destination: 'Perpustakaan Pusat UNAND',
+      totalCost: 8000,
+      driverName: 'Budi',
+    );
+
+    await tester.pumpWidget(
+      _buildTestApp(
+        home: PaymentMethodScreen(order: order),
+        paymentProvider: payment,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('QRIS'), findsOneWidget);
+    expect(find.text('Cash / Tunai'), findsOneWidget);
+
+    await tester.tap(find.text('Cash / Tunai'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Lanjutkan'));
+    await tester.tap(find.text('Lanjutkan'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pembayaran Cash'), findsOneWidget);
+    await tester.ensureVisible(find.text('Konfirmasi Pembayaran'));
+    await tester.tap(find.text('Konfirmasi Pembayaran'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+
+    expect(payment.isOrderPaid('#KMH00199'), isTrue);
+    expect(find.text('Pembayaran Berhasil'), findsWidgets);
+    expect(find.text('Cash'), findsOneWidget);
+    expect(find.text('Pembayaran Lunas'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 9));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('OrderFormPage integrates FavoriteAddress picker',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      _buildTestApp(home: const OrderFormPage(service: 'Antar Orang')),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Favorit Jemput'));
+    await tester.tap(find.text('Favorit Jemput'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pilih Alamat Favorit (Jemput)'), findsOneWidget);
+    await tester.tap(find.text('Kos FTI UNAND'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kos FTI UNAND'), findsWidgets);
+  });
+
+  testWidgets('PaymentQrisScreen confirms payment directly without upload proof',
+      (WidgetTester tester) async {
+    final payment = PaymentProvider(enableApi: false);
+    final order = PaymentOrder(
+      id: '#KMH00201',
+      type: 'Antar Orang',
+      date: DateTime(2026, 12, 13),
+      pickup: 'Fakultas Teknologi Informasi',
+      destination: 'Perpustakaan Pusat UNAND',
+      totalCost: 8000,
+    );
+
+    await tester.pumpWidget(
+      _buildTestApp(
+        home: Builder(
+          builder: (context) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              context.read<PaymentProvider>().beginPayment(
+                PaymentData(order: order, selectedMethod: PaymentMethod.qris),
+              );
+            });
+            return PaymentQrisScreen(order: order);
+          },
+        ),
+        paymentProvider: payment,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Upload Bukti Pembayaran'), findsNothing);
+    expect(find.text('Sudah Scan & Bayar ke Driver'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Sudah Scan & Bayar ke Driver'));
+    await tester.tap(find.text('Sudah Scan & Bayar ke Driver'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+
+    expect(payment.isOrderPaid('#KMH00201'), isTrue);
+    expect(find.text('Pembayaran Berhasil'), findsWidgets);
+    expect(find.text('QRIS'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 9));
+    await tester.pumpAndSettle();
   });
 }

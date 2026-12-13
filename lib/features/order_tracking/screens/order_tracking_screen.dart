@@ -137,7 +137,7 @@ class OrderTrackingScreen extends StatelessWidget {
                 OrderSummaryCard(
                   orderId: order.id,
                   dateLabel: order.formattedDate,
-                  serviceType: 'Antar Orang',
+                  serviceType: order.type,
                   pickup: order.pickup,
                   destination: order.destination,
                 ),

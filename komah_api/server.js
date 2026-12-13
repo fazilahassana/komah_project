@@ -19,6 +19,10 @@ const {
   registerRatingKomplainRoutes,
 } = require('./routes/rating_komplain');
 const {
+  initPaymentsTable,
+  registerPaymentRoutes,
+} = require('./routes/payments');
+const {
   isFcmReady,
   sendTopicNotification,
 } = require('./services/fcm_sender');
@@ -136,7 +140,9 @@ function fields(b) {
 const wrap = (fn) => (req, res) =>
   fn(req, res).catch((err) => {
     console.error(err);
-    res.status(500).json({ message: 'Terjadi kesalahan pada server.' });
+    res
+      .status(err.statusCode || 500)
+      .json({ message: err.publicMessage || 'Terjadi kesalahan pada server.' });
   });
 
 async function byId(id) {
@@ -355,7 +361,7 @@ app.patch('/orders/:id/advance', wrap(async (req, res) => {
         pickup: updatedRow.pickup || '',
         destination: updatedRow.destination || '',
       },
-    }).catch(() => {});
+    }).catch(() => { });
     fcmSent = true;
   } else {
     fcmSent = await pushOrderFcmIfReady(updatedRow, 'status_changed');
@@ -714,18 +720,20 @@ async function start() {
       }
     }
   }
-  
+
   // Inisialisasi tabel & seed data untuk Alamat Favorit, Order Tracking, dan Titik Populer.
   await initFavoriteAddressesTable(pool);
   await initOrderTrackingTables(pool);
   await initCampusSpotsTables(pool);
   await initRatingKomplainTables(pool);
+  await initPaymentsTable(pool);
 
-  // Daftarkan rute tambahan (Alamat Favorit, Order Tracking, Titik Populer Kampus, Modul 5).
+  // Daftarkan rute tambahan (Alamat Favorit, Order Tracking, Titik Populer Kampus, Modul 5, Pembayaran).
   registerFavoriteAddressRoutes(app, () => pool, wrap);
   registerOrderTrackingRoutes(app, () => pool, wrap);
   registerCampusSpotRoutes(app, () => pool, wrap);
   registerRatingKomplainRoutes(app, () => pool, wrap);
+  registerPaymentRoutes(app, () => pool, wrap);
 
   const PORT = 3000;
   app.listen(PORT, '0.0.0.0', () =>

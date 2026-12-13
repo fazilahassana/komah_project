@@ -336,4 +336,30 @@ class NotificationProvider extends ChangeNotifier {
         orderId: orderId,
         typeRaw: typeRaw,
       );
+
+  AppNotification addPaymentSuccess({
+    required String orderId,
+    required String formattedAmount,
+    required String methodLabel,
+  }) {
+    final now = DateTime.now();
+    final hh = now.hour.toString().padLeft(2, '0');
+    final mm = now.minute.toString().padLeft(2, '0');
+    final created = AppNotification(
+      id: 'payment-${now.microsecondsSinceEpoch}',
+      title: 'Pembayaran berhasil',
+      body: 'Pesanan $orderId sebesar $formattedAmount dibayar via $methodLabel.',
+      timeLabel: '$hh.$mm',
+      type: NotificationType.orderCompleted,
+      orderId: orderId,
+      sourceModule: 'modul_payment',
+      isRead: false,
+    );
+    _items.insert(0, created);
+    notifyListeners();
+    if (enableApi) {
+      unawaited(_saveIncomingRemote(created, 'orderCompleted'));
+    }
+    return created;
+  }
 }

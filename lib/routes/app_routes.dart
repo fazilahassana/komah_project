@@ -18,14 +18,12 @@ import 'package:komah_project/features/order_tracking/screens/notification_scree
 import 'package:komah_project/features/order_tracking/screens/order_completed_screen.dart';
 import 'package:komah_project/features/order_tracking/screens/order_history_screen.dart';
 import 'package:komah_project/features/order_tracking/screens/order_tracking_screen.dart';
+import 'package:komah_project/features/payment/models/payment_data.dart';
 import 'package:komah_project/features/payment/screens/payment_cash_screen.dart';
 import 'package:komah_project/features/payment/screens/payment_method_screen.dart';
 import 'package:komah_project/features/payment/screens/payment_qris_screen.dart';
 import 'package:komah_project/features/payment/screens/payment_success_screen.dart';
 import 'package:komah_project/features/payment/screens/payment_verification_screen.dart';
-import 'package:komah_project/features/payment/screens/preview_proof_screen.dart';
-import 'package:komah_project/features/payment/screens/upload_proof_screen.dart';
-import 'package:komah_project/features/payment/models/payment_data.dart';
 import 'package:komah_project/features/rating_komplain/models/complaint.dart';
 import 'package:komah_project/features/rating_komplain/models/emergency_contact.dart';
 import 'package:komah_project/features/rating_komplain/models/m5_order_info.dart';
@@ -106,8 +104,6 @@ class AppRoutes {
   static const String paymentMethod = '/payment-method';
   static const String paymentQris = '/payment-qris';
   static const String paymentCash = '/payment-cash';
-  static const String uploadProof = '/payment-upload-proof';
-  static const String previewProof = '/payment-preview-proof';
   static const String paymentVerification = '/payment-verification';
   static const String paymentSuccess = '/payment-success';
 
@@ -270,6 +266,9 @@ class AppRoutes {
 
       // ── Fitur Pembayaran ──
       case paymentMethod:
+        if (settings.arguments == null) {
+          return _page<void>(const SplashPage(), settings);
+        }
         return _page<void>(
           PaymentMethodScreen(
             order: PaymentOrder.fromArgument(settings.arguments),
@@ -277,6 +276,9 @@ class AppRoutes {
           settings,
         );
       case paymentQris:
+        if (settings.arguments == null) {
+          return _page<void>(const SplashPage(), settings);
+        }
         return _page<void>(
           PaymentQrisScreen(
             order: PaymentOrder.fromArgument(settings.arguments),
@@ -284,27 +286,19 @@ class AppRoutes {
           settings,
         );
       case paymentCash:
+        if (settings.arguments == null) {
+          return _page<void>(const SplashPage(), settings);
+        }
         return _page<void>(
           PaymentCashScreen(
             order: PaymentOrder.fromArgument(settings.arguments),
           ),
           settings,
         );
-      case uploadProof:
-        return _page<void>(
-          UploadProofScreen(
-            order: PaymentOrder.fromArgument(settings.arguments),
-          ),
-          settings,
-        );
-      case previewProof:
-        return _page<void>(
-          PreviewProofScreen(
-            order: PaymentOrder.fromArgument(settings.arguments),
-          ),
-          settings,
-        );
       case paymentVerification:
+        if (settings.arguments == null) {
+          return _page<void>(const SplashPage(), settings);
+        }
         return _page<void>(
           PaymentVerificationScreen(
             order: PaymentOrder.fromArgument(settings.arguments),
@@ -312,6 +306,9 @@ class AppRoutes {
           settings,
         );
       case paymentSuccess:
+        if (settings.arguments == null) {
+          return _page<void>(const SplashPage(), settings);
+        }
         return _page<void>(
           PaymentSuccessScreen(
             order: PaymentOrder.fromArgument(settings.arguments),

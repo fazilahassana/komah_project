@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:komah_project/features/payment/providers/payment_provider.dart';
+import 'package:provider/provider.dart';
 
 import '../data/service_catalog.dart';
 import '../models/order.dart';
@@ -57,7 +59,10 @@ class _OrdersPageState extends State<OrdersPage> {
       _error = null;
     });
     try {
-      await OrderRepository().loadOrders();
+      await Future.wait([
+        OrderRepository().loadOrders(),
+        context.read<PaymentProvider>().loadPayments(),
+      ]);
     } catch (e) {
       _error = e.toString();
     }
@@ -272,6 +277,9 @@ class _OrderCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final cancelled = order.progress == OrderProgress.cancelled;
     final finished = cancelled || order.progress == OrderProgress.done;
+    final payment = context.watch<PaymentProvider>().paymentForOrder(
+          order.orderNumber ?? '#${order.id ?? 0}',
+        );
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -359,6 +367,17 @@ class _OrderCard extends StatelessWidget {
                   Text(rp(order.total),
                       style: AppTextStyles.cardTitle
                           .copyWith(color: AppColors.orange, fontSize: 17)),
+                  if (payment != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      'Lunas • ${payment.methodLabel}',
+                      style: AppTextStyles.detailLabel.copyWith(
+                        fontSize: 10,
+                        color: AppColors.success,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ]),

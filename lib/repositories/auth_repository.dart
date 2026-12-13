@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../core/services/api_config.dart';
 import '../models/user_model.dart';
 
 /// [STATE] Status proses autentikasi.
@@ -23,15 +23,7 @@ class AuthRepository {
   AuthRepository._();
   static final AuthRepository instance = AuthRepository._();
 
-  /// Emulator Android memakai 10.0.2.2, Chrome/desktop memakai localhost.
-  static String get _baseUrl {
-    const custom = String.fromEnvironment('API_URL');
-    if (custom.isNotEmpty) return custom;
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      return 'http://10.0.2.2:3000';
-    }
-    return 'http://localhost:3000';
-  }
+  static String get _baseUrl => ApiConfig.baseUrl;
 
   UserModel? _currentUser;
   UserModel? get currentUser => _currentUser;

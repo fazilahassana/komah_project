@@ -7,6 +7,8 @@ import 'package:komah_project/features/campus_spots/models/campus_spot.dart';
 import 'package:komah_project/features/campus_spots/models/fare_estimate.dart';
 import 'package:komah_project/features/campus_spots/models/spot_role.dart';
 import 'package:komah_project/features/campus_spots/providers/campus_spot_provider.dart';
+import 'package:komah_project/features/favorite_address/models/favorite_address.dart';
+import 'package:komah_project/features/favorite_address/providers/favorite_address_provider.dart';
 import 'package:provider/provider.dart';
 
 import '../data/service_catalog.dart';
@@ -97,14 +99,27 @@ class _OrderFormPageState extends State<OrderFormPage> {
       try {
         final spotProvider = context.read<CampusSpotProvider>();
         spotProvider.setActiveService(_service);
-        if (!_isFood && spotProvider.pickupSpot != null) {
-          _pickupController.text = spotProvider.pickupSpot!.name;
+        if (!_isFood) {
+          if (spotProvider.pickupSpot != null) {
+            _pickupController.text = spotProvider.pickupSpot!.name;
+          } else if (spotProvider.activeFareNotice != null) {
+            _pickupController.text = spotProvider.activeFareNotice!.pickup;
+          }
         }
         if (spotProvider.destinationSpot != null) {
           _destinationController.text = spotProvider.destinationSpot!.name;
+        } else if (spotProvider.activeFareNotice != null) {
+          _destinationController.text =
+              spotProvider.activeFareNotice!.destination;
         }
       } catch (_) {
       }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        try {
+          context.read<FavoriteAddressProvider>().loadAddresses();
+        } catch (_) {}
+      });
     }
     _lastEstimatedFare = _computeRouteEstimate()?.estimatedFare;
     _pickupController.addListener(_onRouteFieldChanged);
@@ -341,6 +356,113 @@ class _OrderFormPageState extends State<OrderFormPage> {
         icon: const Icon(Icons.explore_outlined, color: AppColors.purple),
       );
 
+  Future<void> _openFavoriteAddressPicker({required bool asPickup}) async {
+    FocusScope.of(context).unfocus();
+    FavoriteAddressProvider? favProvider;
+    try {
+      favProvider = context.read<FavoriteAddressProvider>();
+    } catch (_) {
+      return;
+    }
+    if (favProvider.addresses.isEmpty) {
+      await Navigator.pushNamed(context, AppRoutes.favoriteAddresses);
+      return;
+    }
+    final chosen = await showModalBottomSheet<FavoriteAddress>(
+      context: context,
+      backgroundColor: AppColors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                asPickup
+                    ? 'Pilih Alamat Favorit (Jemput)'
+                    : 'Pilih Alamat Favorit (Tujuan)',
+                style: AppTextStyles.sectionTitle,
+              ),
+              const SizedBox(height: 12),
+              for (final item in favProvider!.addresses)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(
+                    Icons.bookmark_outline_rounded,
+                    color: AppColors.purple,
+                  ),
+                  title: Text(item.label, style: AppTextStyles.cardTitle),
+                  subtitle: Text(
+                    item.fullAddress,
+                    style: AppTextStyles.detailLabel,
+                  ),
+                  onTap: () => Navigator.pop(sheetCtx, item),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || chosen == null) return;
+    if (asPickup && !_isFood) {
+      _pickupController.text = chosen.fullAddress;
+      _snack('Lokasi jemput diisi: ${chosen.fullAddress}');
+    } else {
+      _destinationController.text = chosen.fullAddress;
+      _snack(
+        '${_isFood ? 'Lokasi pengantaran' : 'Tujuan'} diisi: ${chosen.fullAddress}',
+      );
+    }
+    setState(() {});
+  }
+
+  Widget _favoriteAddressShortcut() => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Row(
+          children: [
+            if (!_isFood) ...[
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed:
+                      _saving ? null : () => _openFavoriteAddressPicker(asPickup: true),
+                  icon: const Icon(Icons.bookmark_outline_rounded, size: 16),
+                  label: const Text('Favorit Jemput'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.purple,
+                    side: const BorderSide(color: AppColors.border),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed:
+                    _saving ? null : () => _openFavoriteAddressPicker(asPickup: false),
+                icon: const Icon(Icons.bookmark_outline_rounded, size: 16),
+                label: Text(_isFood ? 'Pilih Alamat Favorit' : 'Favorit Tujuan'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.purple,
+                  side: const BorderSide(color: AppColors.border),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+
   Widget _campusSpotShortcut() => InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: _saving ? null : _openCampusSpots,
@@ -565,6 +687,7 @@ class _OrderFormPageState extends State<OrderFormPage> {
                 ),
                 const SizedBox(height: 10),
                 _campusSpotShortcut(),
+                _favoriteAddressShortcut(),
                 _fareEstimateCard(),
                 const SizedBox(height: 18),
                 const FieldLabel('Daftar Makanan', required: true),
@@ -606,6 +729,7 @@ class _OrderFormPageState extends State<OrderFormPage> {
                 ),
                 const SizedBox(height: 10),
                 _campusSpotShortcut(),
+                _favoriteAddressShortcut(),
                 _fareEstimateCard(),
 
                 if (_isItem) ...[

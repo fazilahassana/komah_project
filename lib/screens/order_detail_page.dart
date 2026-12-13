@@ -5,6 +5,8 @@ import 'package:komah_project/features/order_tracking/providers/notification_pro
 import 'package:komah_project/features/order_tracking/screens/driver_chat_screen.dart';
 import 'package:komah_project/main.dart';
 import 'package:komah_project/features/order_tracking/providers/order_provider.dart';
+import 'package:komah_project/features/payment/models/payment_data.dart';
+import 'package:komah_project/features/payment/providers/payment_provider.dart';
 import 'package:komah_project/features/rating_komplain/models/complaint.dart';
 import 'package:komah_project/features/rating_komplain/models/m5_order_info.dart';
 import 'package:komah_project/features/rating_komplain/models/review.dart';
@@ -155,6 +157,27 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     );
   }
 
+  Future<void> _openPayment(Order o) async {
+    final assigned = context.read<DriverProvider>().assignedDriverFor(o.id);
+    final paymentOrder = PaymentOrder(
+      id: o.orderNumber ?? '#${o.id ?? 0}',
+      type: o.service,
+      date: o.createdAt ?? DateTime.now(),
+      pickup: o.pickup,
+      destination: o.destination,
+      totalCost: o.total,
+      driverName: assigned?.name,
+    );
+    await Navigator.pushNamed(
+      context,
+      AppRoutes.paymentMethod,
+      arguments: paymentOrder,
+    );
+    if (mounted) {
+      context.read<PaymentProvider>().loadPayments();
+    }
+  }
+
   void _openTracking({required bool completed}) {
     Driver? trackedDriver;
     var durationMinutes = 12;
@@ -229,6 +252,10 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     final o = _order;
     final active = o.progress != OrderProgress.done &&
         o.progress != OrderProgress.cancelled;
+    final paymentProvider = context.watch<PaymentProvider>();
+    final orderKey = o.orderNumber ?? '#${o.id ?? 0}';
+    final paymentRecord = paymentProvider.paymentForOrder(orderKey);
+    final isPaid = paymentRecord != null;
 
     return KomahHeaderPage(
       title: 'Detail pesanan',
@@ -294,6 +321,34 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
               label: 'Catatan', value: o.note.isEmpty ? '-' : o.note),
           const SizedBox(height: 10),
           CostBreakdown(order: o),
+
+          if (isPaid) ...[
+            const SizedBox(height: 14),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.infoBg,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.success.withValues(alpha: 0.4)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.verified_rounded, color: AppColors.success),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Pembayaran Lunas (${paymentRecord.methodLabel}) • ${paymentRecord.paymentCode}',
+                      style: AppTextStyles.fieldLabel.copyWith(
+                        color: AppColors.navy,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
 
           if (!o.canEdit && active) ...[
             const SizedBox(height: 14),
@@ -419,23 +474,56 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
               ),
             )
           else if (o.progress == OrderProgress.done) ...[
-            PrimaryButton(
-              text: 'Beri Rating & Ulasan',
-              icon: Icons.star_border_rounded,
-              onPressed: () {
-                final assigned =
-                    context.read<DriverProvider>().assignedDriverFor(o.id);
-                Navigator.pushNamed(
-                  context,
-                  AppRoutes.reviewForm,
-                  arguments: ReviewFormArgs(
-                    orderId: o.orderNumber,
-                    driverName: assigned?.name,
-                    orderDateLabel: o.createdAtLabel,
+            if (!isPaid) ...[
+              PrimaryButton(
+                text: 'Bayar Sekarang',
+                icon: Icons.payments_outlined,
+                onPressed: () => _openPayment(o),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: () {
+                  final assigned =
+                      context.read<DriverProvider>().assignedDriverFor(o.id);
+                  Navigator.pushNamed(
+                    context,
+                    AppRoutes.reviewForm,
+                    arguments: ReviewFormArgs(
+                      orderId: o.orderNumber,
+                      driverName: assigned?.name,
+                      orderDateLabel: o.createdAtLabel,
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.star_border_rounded, size: 18),
+                label: const Text('Beri Rating & Ulasan'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(double.infinity, 48),
+                  foregroundColor: AppColors.purple,
+                  side: const BorderSide(color: AppColors.purple),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(24),
                   ),
-                );
-              },
-            ),
+                ),
+              ),
+            ] else
+              PrimaryButton(
+                text: 'Beri Rating & Ulasan',
+                icon: Icons.star_border_rounded,
+                onPressed: () {
+                  final assigned =
+                      context.read<DriverProvider>().assignedDriverFor(o.id);
+                  Navigator.pushNamed(
+                    context,
+                    AppRoutes.reviewForm,
+                    arguments: ReviewFormArgs(
+                      orderId: o.orderNumber,
+                      driverName: assigned?.name,
+                      orderDateLabel: o.createdAtLabel,
+                    ),
+                  );
+                },
+              ),
             const SizedBox(height: 10),
             OutlinedButton.icon(
               onPressed: () => _openTracking(completed: true),

@@ -21,6 +21,7 @@ class PaymentSuccessScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final method =
         context.watch<PaymentProvider>().selectedMethod ?? PaymentMethod.qris;
+    final methodLabel = method == PaymentMethod.cash ? 'Cash' : 'QRIS';
     return KomahScaffold(
       title: 'Pembayaran Berhasil',
       subtitle: 'Terima kasih sudah bersama KOMah.',
@@ -49,7 +50,7 @@ class PaymentSuccessScreen extends StatelessWidget {
             Text('Pembayaran Berhasil', style: AppTextStyles.successTitle),
             const SizedBox(height: AppSpacing.xs),
             Text(
-              'Pembayaranmu dikonfirmasi dalam simulasi demo.',
+              'Pembayaran pesananmu telah berhasil dikonfirmasi.',
               textAlign: TextAlign.center,
               style: AppTextStyles.bodyMuted,
             ),
@@ -68,13 +69,13 @@ class PaymentSuccessScreen extends StatelessWidget {
                   const SizedBox(height: AppSpacing.md),
                   _DetailRow(
                     label: 'Metode',
-                    value: method == PaymentMethod.qris ? 'QRIS' : 'Cash',
+                    value: methodLabel,
                   ),
                   const SizedBox(height: AppSpacing.md),
                   _DetailRow(label: 'Total', value: order.formattedTotalCost),
                   const SizedBox(height: AppSpacing.lg),
                   const PaymentStatusPill(
-                    label: 'Selesai (Demo)',
+                    label: 'Pembayaran Lunas',
                     success: true,
                   ),
                 ],
@@ -90,11 +91,21 @@ class PaymentSuccessScreen extends StatelessWidget {
                   AppRoutes.reviewForm,
                   arguments: ReviewFormArgs(
                     orderId: order.id,
-                    driverName: tracked?.driver?.name,
+                    driverName: order.driverName ?? tracked?.driver?.name,
                     orderDateLabel: order.formattedDate,
                   ),
                 );
               },
+            ),
+            const SizedBox(height: AppSpacing.md),
+            PaymentOutlineButton(
+              text: 'Kembali ke Beranda',
+              icon: Icons.home_outlined,
+              onPressed: () => Navigator.pushNamedAndRemoveUntil(
+                context,
+                AppRoutes.home,
+                (route) => false,
+              ),
             ),
           ],
         ),
