@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../features/order_tracking/providers/notification_provider.dart';
+import '../main.dart' show notificationService;
 import '../features/rating_komplain/services/m5_notification_service.dart';
 import '../models/order.dart';
 import '../repositories/auth_repository.dart';
@@ -437,6 +438,24 @@ class OrderNotificationService {
     required String body,
     required String payload,
   }) async {
+    // Android: pakai jalur notifikasi native yang sama dengan modul lain,
+    // supaya muncul di bar atas & panel notifikasi HP.
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      final ref =
+          payload.startsWith('order:') ? payload.substring('order:'.length) : payload;
+      await notificationService.showLocalSystemNotification(
+        title: title,
+        body: body,
+        data: <String, dynamic>{
+          'type': 'orderCreated',
+          'modul_asal': 'modul_1',
+          'sourceModule': 'modul_1',
+          'orderId': ref,
+        },
+      );
+      return;
+    }
+
     if (!_initialized) await initialize();
 
     try {
