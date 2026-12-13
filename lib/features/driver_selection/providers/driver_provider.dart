@@ -68,6 +68,26 @@ class DriverProvider extends ChangeNotifier {
     ),
   ];
 
+  static DriverProfile get defaultDriver => _catalog.first;
+
+  static DriverProfile? findById(String? id) {
+    final trimmed = id?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    for (final driver in _catalog) {
+      if (driver.id == trimmed) return driver;
+    }
+    return null;
+  }
+
+  static DriverProfile? findByName(String? name) {
+    final lower = name?.trim().toLowerCase();
+    if (lower == null || lower.isEmpty) return null;
+    for (final driver in _catalog) {
+      if (driver.name.toLowerCase() == lower) return driver;
+    }
+    return null;
+  }
+
   final Set<String> _favoriteIds = {'1', '3'};
   final Map<int, DriverProfile> _assignedDrivers = {};
   DriverLoadState _state = DriverLoadState.loading;

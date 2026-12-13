@@ -57,6 +57,8 @@ class _NotificationScreenState extends State<NotificationScreen> {
 
   IconData _iconForType(NotificationType type) {
     switch (type) {
+      case NotificationType.driverFound:
+        return Icons.two_wheeler_rounded;
       case NotificationType.driverHeadingToPickup:
       case NotificationType.driverArrived:
         return Icons.location_on_outlined;
@@ -121,6 +123,15 @@ class _NotificationScreenState extends State<NotificationScreen> {
         spotProvider.applyNotificationPayload({'body': item.body});
         Navigator.pushNamed(context, AppRoutes.fareEstimate);
       }
+      return;
+    }
+
+    if (item.type == NotificationType.driverFound) {
+      Navigator.pushNamed(
+        context,
+        AppRoutes.driverFound,
+        arguments: <String, dynamic>{'orderId': item.orderId},
+      );
       return;
     }
 

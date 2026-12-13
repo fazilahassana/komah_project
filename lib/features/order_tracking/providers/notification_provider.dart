@@ -27,6 +27,8 @@ class NotificationProvider extends ChangeNotifier {
   bool _isLoading = false;
   String? _lastFareSignature;
   DateTime? _lastFareAt;
+  String? _lastDriverFoundSignature;
+  DateTime? _lastDriverFoundAt;
 
   List<AppNotification> get items => List<AppNotification>.unmodifiable(_items);
   bool get isEmpty => _items.isEmpty;
@@ -72,7 +74,9 @@ class NotificationProvider extends ChangeNotifier {
         ? sourceModule.trim()
         : (parsedType == NotificationType.fareEstimateChanged
             ? 'modul_2'
-            : 'modul_1');
+            : parsedType == NotificationType.driverFound
+                ? 'modul_3'
+                : 'modul_1');
     final created = AppNotification(
       id: id,
       title: title,
@@ -258,6 +262,45 @@ class NotificationProvider extends ChangeNotifier {
         body: '$service $orderNumber berhasil dibatalkan.',
         orderId: orderId,
       );
+
+  AppNotification addDriverFound({
+    required String orderId,
+    required String orderNumber,
+    required String driverName,
+    required String service,
+    String etaText = '3–5 menit',
+  }) {
+    final now = DateTime.now();
+    final signature = '$orderId|$driverName';
+    if (_lastDriverFoundSignature == signature &&
+        _lastDriverFoundAt != null &&
+        now.difference(_lastDriverFoundAt!).inSeconds < 5 &&
+        _items.isNotEmpty) {
+      return _items.first;
+    }
+    _lastDriverFoundSignature = signature;
+    _lastDriverFoundAt = now;
+
+    final hh = now.hour.toString().padLeft(2, '0');
+    final mm = now.minute.toString().padLeft(2, '0');
+    final created = AppNotification(
+      id: 'driver-found-$orderId-${now.microsecondsSinceEpoch}',
+      title: 'Driver Ditemukan!',
+      body:
+          '$driverName menerima pesanan $service ($orderNumber) dan akan tiba dalam $etaText.',
+      timeLabel: '$hh.$mm',
+      type: NotificationType.driverFound,
+      orderId: orderId,
+      sourceModule: 'modul_3',
+      isRead: false,
+    );
+    _items.insert(0, created);
+    notifyListeners();
+    if (enableApi) {
+      unawaited(_saveIncomingRemote(created, 'driver_found'));
+    }
+    return created;
+  }
 
   AppNotification addOrderFinished({
     required String orderId,

@@ -1,4 +1,5 @@
 enum NotificationType {
+  driverFound,
   driverHeadingToPickup,
   tripStarted,
   driverArrived,
@@ -36,7 +37,9 @@ class AppNotification {
         ? rawModule.trim()
         : (parsedType == NotificationType.fareEstimateChanged
             ? 'modul_2'
-            : 'modul_1');
+            : parsedType == NotificationType.driverFound
+                ? 'modul_3'
+                : 'modul_1');
     return AppNotification(
       id: (json['id'] as String?) ?? '',
       title: (json['title'] as String?) ?? '',
@@ -51,6 +54,11 @@ class AppNotification {
 
   static NotificationType parseType(String raw) {
     switch (raw) {
+      case 'driverFound':
+      case 'driver_found':
+      case 'driverDitemukan':
+      case 'driver_ditemukan':
+        return NotificationType.driverFound;
       case 'tripStarted':
         return NotificationType.tripStarted;
       case 'driverArrived':

@@ -6,6 +6,7 @@ const {
 
 const str = (v) => (typeof v === 'string' ? v.trim() : '');
 const FARE_UPDATES_TOPIC = 'komah_fare_updates';
+const DRIVER_FOUND_TOPIC = 'komah_driver_found';
 
 function toTrackingOrderJson(r) {
   return {
@@ -280,6 +281,64 @@ function registerOrderTrackingRoutes(app, getPool, wrap) {
     res.json({
       ready: isFcmReady(),
       topic: FARE_UPDATES_TOPIC,
+      driverFoundTopic: DRIVER_FOUND_TOPIC,
+    });
+  }));
+
+  app.post('/fcm/driver-found', wrap(async (req, res) => {
+    const orderId = str(req.body.orderId) || '#KM-02418';
+    const orderNumber = str(req.body.orderNumber) || orderId;
+    const driverId = str(req.body.driverId) || '1';
+    const driverName = str(req.body.driverName) || 'Budi';
+    const service = str(req.body.service) || 'Antar Orang';
+    const etaText = str(req.body.etaText) || '3–5 menit';
+    const pickup = str(req.body.pickup);
+    const destination = str(req.body.destination);
+
+    const title = 'Driver Ditemukan!';
+    const body = `${driverName} menerima pesanan ${service} (${orderNumber}) dan akan tiba dalam ${etaText}.`;
+
+    if (!isFcmReady()) {
+      return res.status(200).json({
+        ok: false,
+        sentViaFcm: false,
+        message: 'Firebase Admin SDK belum aktif di server; notifikasi tetap tampil lokal.',
+      });
+    }
+
+    const result = await sendTopicNotification({
+      topic: DRIVER_FOUND_TOPIC,
+      title,
+      body,
+      data: {
+        type: 'driver_found',
+        modul_asal: 'modul_3',
+        orderId,
+        orderNumber,
+        driverId,
+        driverName,
+        service,
+        etaText,
+        pickup,
+        destination,
+        title,
+        body,
+      },
+    });
+
+    if (!result.ok) {
+      return res.status(500).json({
+        ok: false,
+        sentViaFcm: false,
+        error: result.error,
+      });
+    }
+
+    res.json({
+      ok: true,
+      sentViaFcm: true,
+      messageId: result.messageId,
+      topic: DRIVER_FOUND_TOPIC,
     });
   }));
 

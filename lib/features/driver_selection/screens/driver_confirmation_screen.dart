@@ -12,6 +12,8 @@ import 'package:komah_project/features/driver_selection/screens/driver_success_s
 import 'package:komah_project/features/driver_selection/widgets/driver_panel.dart';
 import 'package:komah_project/features/driver_selection/widgets/driver_route_card.dart';
 import 'package:komah_project/features/favorite_address/widgets/step_progress_bar.dart';
+import 'package:komah_project/features/order_tracking/providers/notification_provider.dart';
+import 'package:komah_project/main.dart';
 import 'package:komah_project/models/order.dart';
 import 'package:provider/provider.dart';
 
@@ -41,6 +43,28 @@ class _DriverConfirmationScreenState extends State<DriverConfirmationScreen> {
       // Status pesanan berubah ke "Driver Ditemukan" (FR-04).
       final updated = await provider.assignDriver(widget.order, widget.driver);
       if (!mounted) return;
+      final orderKey = '${updated.id ?? updated.orderNumber ?? '#KM-02418'}';
+      final orderNumber = updated.orderNumber ?? '#KM-${updated.id ?? 0}';
+      final notif = context.read<NotificationProvider>().addDriverFound(
+        orderId: orderKey,
+        orderNumber: orderNumber,
+        driverName: widget.driver.name,
+        service: updated.service,
+        etaText: widget.driver.etaText,
+      );
+      notificationService.notifyDriverFoundAutomatically(
+        context: context,
+        orderId: orderKey,
+        orderNumber: orderNumber,
+        driverId: widget.driver.id,
+        driverName: widget.driver.name,
+        service: updated.service,
+        etaText: widget.driver.etaText,
+        pickup: updated.pickup,
+        destination: updated.destination,
+        title: notif.title,
+        body: notif.body,
+      );
       Navigator.pushReplacement(
         context,
         MaterialPageRoute<void>(

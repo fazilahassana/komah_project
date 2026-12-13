@@ -6,6 +6,7 @@ import 'package:komah_project/core/theme/app_text_styles.dart';
 import 'package:komah_project/core/widgets/komah_bottom_nav.dart';
 import 'package:komah_project/features/order_tracking/models/order.dart';
 import 'package:komah_project/features/order_tracking/providers/order_provider.dart';
+import 'package:komah_project/features/order_tracking/screens/driver_chat_screen.dart';
 import 'package:komah_project/features/order_tracking/widgets/driver_card.dart';
 import 'package:komah_project/features/order_tracking/widgets/order_summary_card.dart';
 import 'package:komah_project/features/order_tracking/widgets/outlined_action_button.dart';
@@ -98,7 +99,19 @@ class OrderTrackingScreen extends StatelessWidget {
                 OutlinedActionButton(
                   text: 'Hubungi / Chat',
                   icon: Icons.chat_bubble_outline_rounded,
-                  onTap: () => _showFeedback(context, 'Fitur chat akan tersedia'),
+                  onTap: () => Navigator.pushNamed(
+                    context,
+                    AppRoutes.driverChat,
+                    arguments: DriverChatArgs(
+                      orderId: order.id,
+                      driverName: driver.name,
+                      driverVehicle: driver.vehicle,
+                      driverPlate: driver.plate,
+                      driverAffiliation: driver.affiliation,
+                      pickup: order.pickup,
+                      destination: order.destination,
+                    ),
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 OutlinedActionButton(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:komah_project/features/driver_selection/providers/driver_provider.dart';
 import 'package:komah_project/features/order_tracking/models/driver.dart';
 import 'package:komah_project/features/order_tracking/providers/notification_provider.dart';
+import 'package:komah_project/features/order_tracking/screens/driver_chat_screen.dart';
 import 'package:komah_project/main.dart';
 import 'package:komah_project/features/order_tracking/providers/order_provider.dart';
 import 'package:komah_project/features/rating_komplain/models/complaint.dart';
@@ -75,6 +76,34 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       final next = await OrderRepository().advanceStatus(_order.id!);
       if (!mounted) return;
       setState(() => _order = next);
+      // [NOTIFICATION] Driver ditemukan.
+      if (next.progress == OrderProgress.driverFound) {
+        final assigned = context.read<DriverProvider>().assignedDriverFor(next.id) ??
+            DriverProvider.defaultDriver;
+        final orderKey = '${next.id ?? next.orderNumber ?? '#KM-02418'}';
+        final orderNumber = next.orderNumber ?? '-';
+        final notification =
+            context.read<NotificationProvider>().addDriverFound(
+                  orderId: orderKey,
+                  orderNumber: orderNumber,
+                  driverName: assigned.name,
+                  service: next.service,
+                  etaText: assigned.etaText,
+                );
+        notificationService.notifyDriverFoundAutomatically(
+          context: context,
+          orderId: orderKey,
+          orderNumber: orderNumber,
+          driverId: assigned.id,
+          driverName: assigned.name,
+          service: next.service,
+          etaText: assigned.etaText,
+          pickup: next.pickup,
+          destination: next.destination,
+          title: notification.title,
+          body: notification.body,
+        );
+      }
       // [NOTIFICATION] Pesanan selesai.
       if (next.progress == OrderProgress.done) {
         final notification =
@@ -96,6 +125,24 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       if (!mounted) return;
       _snack(e.toString().replaceFirst('Exception: ', ''));
     }
+  }
+
+  void _openDriverChat() {
+    final assigned = context.read<DriverProvider>().assignedDriverFor(_order.id) ??
+        DriverProvider.defaultDriver;
+    Navigator.pushNamed(
+      context,
+      AppRoutes.driverChat,
+      arguments: DriverChatArgs(
+        orderId: _order.orderNumber ?? '#KM-${_order.id ?? 0}',
+        driverName: assigned.name,
+        driverVehicle: assigned.vehicle,
+        driverPlate: assigned.plate,
+        driverAffiliation: assigned.campus,
+        pickup: _order.pickup,
+        destination: _order.destination,
+      ),
+    );
   }
 
   void _openTracking({required bool completed}) {
@@ -335,7 +382,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
             ),
             const SizedBox(height: 10),
             OutlinedButton.icon(
-              onPressed: () => _snack('Fitur chat dikerjakan modul lain.'),
+              onPressed: _openDriverChat,
               icon: const Icon(Icons.chat_bubble_outline, size: 18),
               label: const Text('Hubungi Driver / Chat'),
               style: OutlinedButton.styleFrom(
@@ -349,7 +396,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
             ),
           ] else if (active)
             OutlinedButton.icon(
-              onPressed: () => _snack('Fitur chat dikerjakan modul lain.'),
+              onPressed: _openDriverChat,
               icon: const Icon(Icons.chat_bubble_outline, size: 18),
               label: const Text('Hubungi Driver / Chat'),
               style: OutlinedButton.styleFrom(

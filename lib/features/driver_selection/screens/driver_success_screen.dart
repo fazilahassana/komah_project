@@ -24,6 +24,8 @@ class DriverSuccessScreen extends StatelessWidget {
     required this.driver,
   });
 
+  static const String routeName = '/driver-found';
+
   /// Order terbaru dari server (status sudah "Driver Ditemukan").
   final Order order;
   final DriverProfile driver;
@@ -68,6 +70,7 @@ class DriverSuccessScreen extends StatelessWidget {
     return KomahScaffold(
       title: 'Driver terpilih',
       subtitle: 'Yey, teman perjalanan kamu siap!',
+      onBack: Navigator.canPop(context) ? () => Navigator.maybePop(context) : null,
       progressWidget: const StepProgressBar(currentStep: 4, totalSteps: 4),
       body: Column(
         children: [

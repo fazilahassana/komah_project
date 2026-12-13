@@ -17,8 +17,10 @@ import 'package:komah_project/features/order_tracking/models/app_notification.da
 import 'package:komah_project/features/order_tracking/models/order.dart';
 import 'package:komah_project/features/order_tracking/providers/notification_provider.dart';
 import 'package:komah_project/features/order_tracking/providers/order_provider.dart';
+import 'package:komah_project/features/order_tracking/screens/driver_chat_screen.dart';
 import 'package:komah_project/features/order_tracking/screens/notification_screen.dart';
 import 'package:komah_project/features/order_tracking/screens/order_history_screen.dart';
+import 'package:komah_project/features/order_tracking/screens/order_tracking_screen.dart';
 import 'package:komah_project/models/order.dart' as app_order;
 import 'package:komah_project/features/payment/providers/payment_provider.dart';
 import 'package:komah_project/routes/app_routes.dart';
@@ -985,5 +987,66 @@ void main() {
       provider.fareAlertMessage,
       'Estimasi tarif berubah dari Rp8.000 menjadi Rp10.000.',
     );
+  });
+
+  testWidgets('Modul 3 FCM - driver_found notification displays and navigates to DriverSuccessScreen',
+      (WidgetTester tester) async {
+    expect(AppNotification.parseType('driver_found'), NotificationType.driverFound);
+    expect(AppNotification.parseType('driverFound'), NotificationType.driverFound);
+
+    await tester.pumpWidget(
+      _buildTestApp(
+        initialNotifications: const [
+          AppNotification(
+            id: 'fcm-driver-1',
+            title: 'Driver Ditemukan!',
+            body: 'Budi menerima pesanan Antar Orang (#KM-02418) dan akan tiba dalam 3–5 menit.',
+            timeLabel: 'Baru saja',
+            type: NotificationType.driverFound,
+            orderId: '#KM-02418',
+            sourceModule: 'modul_3',
+          ),
+        ],
+        home: const NotificationScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Driver Ditemukan!'), findsOneWidget);
+    await tester.tap(find.text('Driver Ditemukan!'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Driver Berhasil Dipilih'), findsOneWidget);
+    expect(find.text('Budi'), findsOneWidget);
+    expect(find.text('Driver Ditemukan'), findsOneWidget);
+  });
+
+  testWidgets('Driver Chat - clicking Hubungi / Chat opens DriverChatScreen and sends message',
+      (WidgetTester tester) async {
+    DriverChatScreen.clearHistoryForTest();
+    await tester.pumpWidget(
+      _buildTestApp(
+        home: const OrderTrackingScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Hubungi / Chat'), findsOneWidget);
+    await tester.ensureVisible(find.text('Hubungi / Chat'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hubungi / Chat'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DriverChatScreen), findsOneWidget);
+    expect(find.textContaining('Halo kak! Saya'), findsOneWidget);
+    expect(find.text('Sudah di mana, kak?'), findsOneWidget);
+
+    await tester.tap(find.text('Sudah di mana, kak?'));
+    await tester.pump();
+    expect(find.textContaining('sedang mengetik...'), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 1200));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Saya sudah dekat kak'), findsOneWidget);
   });
 }

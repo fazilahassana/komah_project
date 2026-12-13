@@ -3,13 +3,17 @@ import 'package:komah_project/features/campus_spots/models/campus_spot.dart';
 import 'package:komah_project/features/campus_spots/models/fare_estimate.dart';
 import 'package:komah_project/features/campus_spots/screens/campus_spot_screen.dart';
 import 'package:komah_project/features/campus_spots/screens/fare_estimate_screen.dart';
+import 'package:komah_project/features/driver_selection/models/driver_profile.dart';
+import 'package:komah_project/features/driver_selection/providers/driver_provider.dart';
 import 'package:komah_project/features/driver_selection/screens/driver_selection_screen.dart';
+import 'package:komah_project/features/driver_selection/screens/driver_success_screen.dart';
 import 'package:komah_project/features/favorite_address/screens/address_form_screen.dart';
 import 'package:komah_project/features/favorite_address/screens/address_saved_screen.dart';
 import 'package:komah_project/features/favorite_address/screens/deleting_address_screen.dart';
 import 'package:komah_project/features/favorite_address/screens/favorite_address_list_screen.dart';
 import 'package:komah_project/features/favorite_address/screens/map_picker_screen.dart';
 import 'package:komah_project/features/favorite_address/screens/saving_address_screen.dart';
+import 'package:komah_project/features/order_tracking/screens/driver_chat_screen.dart';
 import 'package:komah_project/features/order_tracking/screens/notification_screen.dart';
 import 'package:komah_project/features/order_tracking/screens/order_completed_screen.dart';
 import 'package:komah_project/features/order_tracking/screens/order_history_screen.dart';
@@ -39,6 +43,7 @@ import 'package:komah_project/features/rating_komplain/screens/review_thank_you_
 import 'package:komah_project/features/rating_komplain/screens/share_trip_screen.dart';
 import '../models/item.dart';
 import '../models/order.dart';
+import '../repositories/order_repository.dart';
 import '../screens/catatan_form_screen.dart';
 import '../screens/change_password_screen.dart';
 import '../screens/detail_screen.dart';
@@ -81,6 +86,7 @@ class AppRoutes {
   static const String orderDetail = '/order-detail';
   static const String orderCancel = '/order-cancel';
   static const String driverSelection = DriverSelectionScreen.routeName;
+  static const String driverFound = DriverSuccessScreen.routeName;
 
   static const String favoriteAddresses = FavoriteAddressListScreen.routeName;
   static const String addressForm = AddressFormScreen.routeName;
@@ -90,6 +96,7 @@ class AppRoutes {
   static const String mapPicker = MapPickerScreen.routeName;
   static const String notifications = NotificationScreen.routeName;
   static const String orderTracking = OrderTrackingScreen.routeName;
+  static const String driverChat = DriverChatScreen.routeName;
   static const String orderHistory = OrderHistoryScreen.routeName;
   static const String orderCompleted = OrderCompletedScreen.routeName;
   static const String campusSpots = CampusSpotScreen.routeName;
@@ -215,6 +222,16 @@ class AppRoutes {
           settings,
         );
 
+      case driverFound:
+        final resolved = _resolveDriverFoundArgs(settings.arguments);
+        return _page<void>(
+          DriverSuccessScreen(
+            order: resolved.$1,
+            driver: resolved.$2,
+          ),
+          settings,
+        );
+
       case favoriteAddresses:
         return _page<void>(const FavoriteAddressListScreen(), settings);
       case addressForm:
@@ -232,6 +249,14 @@ class AppRoutes {
         return _page<void>(const NotificationScreen(), settings);
       case orderTracking:
         return _page<void>(const OrderTrackingScreen(), settings);
+      case driverChat:
+        final args = settings.arguments;
+        return _page<void>(
+          DriverChatScreen(
+            args: args is DriverChatArgs ? args : null,
+          ),
+          settings,
+        );
       case orderHistory:
         return _page<void>(const OrderHistoryScreen(), settings);
       case orderCompleted:
@@ -406,6 +431,68 @@ class AppRoutes {
       builder: (_) => NotFoundScreen(routeName: settings.name),
       settings: settings,
     );
+  }
+
+  static (Order, DriverProfile) _resolveDriverFoundArgs(Object? raw) {
+    String? driverId;
+    String? driverName;
+    String? orderId;
+    String? service;
+    String? pickup;
+    String? destination;
+
+    if (raw is Map) {
+      driverId = (raw['driverId'] ?? raw['driver_id'])?.toString().trim();
+      driverName = (raw['driverName'] ?? raw['driver_name'])?.toString().trim();
+      orderId =
+          (raw['orderId'] ?? raw['order_id'] ?? raw['itemId'])?.toString().trim();
+      service = raw['service']?.toString().trim();
+      pickup = raw['pickup']?.toString().trim();
+      destination = raw['destination']?.toString().trim();
+    } else if (raw is String && raw.trim().isNotEmpty) {
+      orderId = raw.trim();
+      driverId = raw.trim();
+    }
+
+    final driver = DriverProvider.findById(driverId) ??
+        DriverProvider.findByName(driverName) ??
+        DriverProvider.findById(orderId) ??
+        DriverProvider.defaultDriver;
+
+    Order? matchedOrder;
+    final existingOrders = OrderRepository().orders;
+    if (orderId != null && orderId.isNotEmpty) {
+      for (final o in existingOrders) {
+        if ('${o.id}' == orderId || o.orderNumber == orderId) {
+          matchedOrder = o.progress == OrderProgress.waiting
+              ? o.copyWith(progress: OrderProgress.driverFound)
+              : o;
+          break;
+        }
+      }
+    }
+    matchedOrder ??= existingOrders.isNotEmpty
+        ? (existingOrders.first.progress == OrderProgress.waiting
+            ? existingOrders.first.copyWith(progress: OrderProgress.driverFound)
+            : existingOrders.first)
+        : Order(
+            orderNumber: (orderId != null && orderId.isNotEmpty)
+                ? orderId
+                : '#KM-02418',
+            service: (service != null && service.isNotEmpty)
+                ? service
+                : 'Antar Orang',
+            pickup: (pickup != null && pickup.isNotEmpty)
+                ? pickup
+                : 'Gerbang Utama UNAND',
+            destination: (destination != null && destination.isNotEmpty)
+                ? destination
+                : 'Gedung Fakultas Teknologi Informasi',
+            createdAt: DateTime.now(),
+            progress: OrderProgress.driverFound,
+          );
+
+    return (matchedOrder, driver);
   }
 
   static MaterialPageRoute<T> _page<T>(Widget child, RouteSettings s) {

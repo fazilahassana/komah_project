@@ -65,6 +65,7 @@ class NotificationService {
   });
 
   static const String fareUpdatesTopic = 'komah_fare_updates';
+  static const String driverFoundTopic = 'komah_driver_found';
   static const MethodChannel _soundChannel = MethodChannel(
     'com.example.komah_project/notification_sound',
   );
@@ -89,6 +90,8 @@ class NotificationService {
   OverlayEntry? _activeBannerEntry;
   Timer? _bannerTimer;
   bool _initialized = false;
+  String? _lastDriverFoundSignature;
+  DateTime? _lastDriverFoundAt;
 
   bool get hasPendingInitialMessage =>
       _pendingInitialMessage != null || _pendingNativeTapPayload != null;
@@ -127,11 +130,13 @@ class NotificationService {
   }
 
   Future<void> _subscribeDefaultTopics() async {
-    try {
-      await _messaging.subscribeToTopic(fareUpdatesTopic);
-      debugPrint('Terdaftar topik FCM: $fareUpdatesTopic');
-    } catch (e) {
-      debugPrint('Gagal daftar topik FCM: $e');
+    for (final topic in const [fareUpdatesTopic, driverFoundTopic]) {
+      try {
+        await _messaging.subscribeToTopic(topic);
+        debugPrint('Terdaftar topik FCM: $topic');
+      } catch (e) {
+        debugPrint('Gagal daftar topik FCM ($topic): $e');
+      }
     }
   }
 
@@ -176,6 +181,19 @@ class NotificationService {
   }
 
   Future<void> _handleForegroundMessage(RemoteMessage message) async {
+    final type = message.data['type']?.toString();
+    if (_isDriverFoundType(type)) {
+      final orderId = (message.data['orderId'] ?? message.data['itemId'] ?? '').toString();
+      final driverId = (message.data['driverId'] ?? '').toString();
+      final sig = '$orderId|$driverId';
+      final now = DateTime.now();
+      if (_lastDriverFoundSignature == sig &&
+          _lastDriverFoundAt != null &&
+          now.difference(_lastDriverFoundAt!).inSeconds < 5) {
+        return;
+      }
+    }
+    _showInAppBanner(message);
     await _showNativeSystemNotification(message);
   }
 
@@ -250,6 +268,138 @@ class NotificationService {
     }
   }
 
+  /// Menampilkan notifikasi "Driver Ditemukan!" secara otomatis (banner in-app +
+  /// popup heads-up sistem Android bersuara + pemicu endpoint FCM backend) tanpa
+  /// perlu input manual di Firebase Console.
+  Future<void> notifyDriverFoundAutomatically({
+    BuildContext? context,
+    required String orderId,
+    required String orderNumber,
+    required String driverId,
+    required String driverName,
+    required String service,
+    String etaText = '3–5 menit',
+    String pickup = '',
+    String destination = '',
+    String? title,
+    String? body,
+  }) async {
+    final now = DateTime.now();
+    final sig = '$orderId|$driverId';
+    if (_lastDriverFoundSignature == sig &&
+        _lastDriverFoundAt != null &&
+        now.difference(_lastDriverFoundAt!).inSeconds < 3) {
+      return;
+    }
+    _lastDriverFoundSignature = sig;
+    _lastDriverFoundAt = now;
+
+    final resolvedTitle = title ?? 'Driver Ditemukan!';
+    final resolvedBody = body ??
+        '$driverName menerima pesanan $service ($orderNumber) dan akan tiba dalam $etaText.';
+    final payload = <String, dynamic>{
+      'type': 'driver_found',
+      'modul_asal': 'modul_3',
+      'orderId': orderId,
+      'orderNumber': orderNumber,
+      'driverId': driverId,
+      'driverName': driverName,
+      'service': service,
+      'etaText': etaText,
+      if (pickup.isNotEmpty) 'pickup': pickup,
+      if (destination.isNotEmpty) 'destination': destination,
+    };
+
+    showLocalNotificationBanner(
+      context: context,
+      title: resolvedTitle,
+      body: resolvedBody,
+      type: 'driver_found',
+      orderId: orderId,
+      data: payload,
+    );
+
+    unawaited(
+      showLocalSystemNotification(
+        title: resolvedTitle,
+        body: resolvedBody,
+        data: payload,
+      ),
+    );
+
+    unawaited(
+      _triggerBackendDriverFoundFcm(
+        orderId: orderId,
+        orderNumber: orderNumber,
+        driverId: driverId,
+        driverName: driverName,
+        service: service,
+        etaText: etaText,
+        pickup: pickup,
+        destination: destination,
+      ),
+    );
+  }
+
+  Future<void> _triggerBackendDriverFoundFcm({
+    required String orderId,
+    required String orderNumber,
+    required String driverId,
+    required String driverName,
+    required String service,
+    required String etaText,
+    required String pickup,
+    required String destination,
+  }) async {
+    try {
+      final uri = Uri.parse('${ApiConfig.baseUrl}/fcm/driver-found');
+      await http
+          .post(
+            uri,
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'orderId': orderId,
+              'orderNumber': orderNumber,
+              'driverId': driverId,
+              'driverName': driverName,
+              'service': service,
+              'etaText': etaText,
+              'pickup': pickup,
+              'destination': destination,
+            }),
+          )
+          .timeout(const Duration(seconds: 4));
+    } catch (_) {
+    }
+  }
+
+  Future<void> showLocalSystemNotification({
+    required String title,
+    required String body,
+    required Map<String, dynamic> data,
+  }) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _soundChannel.invokeMethod<void>('showSystemNotification', {
+        'title': title,
+        'body': body,
+        'data': {
+          ...data,
+          'title': title,
+          'body': body,
+        },
+      });
+    } catch (_) {
+    }
+  }
+
+  bool _isDriverFoundType(String? type) {
+    return type == 'driverFound' ||
+        type == 'driver_found' ||
+        type == 'driverDitemukan' ||
+        type == 'driver_ditemukan';
+  }
+
   bool _isFareChangeType(String? type) {
     return type == 'fareEstimateChanged' ||
         type == 'fare_estimate_changed' ||
@@ -275,7 +425,9 @@ class NotificationService {
       body: body,
       icon: _isFareChangeType(type)
           ? Icons.price_change_outlined
-          : Icons.notifications_active_outlined,
+          : _isDriverFoundType(type)
+              ? Icons.two_wheeler_rounded
+              : Icons.notifications_active_outlined,
       onTapAction: () => _handleMessageTap(message),
     );
   }
@@ -305,7 +457,9 @@ class NotificationService {
       body: body,
       icon: _isFareChangeType(type)
           ? Icons.price_change_outlined
-          : Icons.notifications_active_outlined,
+          : _isDriverFoundType(type)
+              ? Icons.two_wheeler_rounded
+              : Icons.notifications_active_outlined,
       onTapAction: () {
         if (openNotificationsOnTap) {
           navigatorKey.currentState?.pushNamed(AppRoutes.notifications);
@@ -537,6 +691,18 @@ class NotificationService {
       case 'order_created':
       case 'created':
         nav.pushNamed(AppRoutes.notifications);
+      case 'driverFound':
+      case 'driver_found':
+      case 'driverDitemukan':
+      case 'driver_ditemukan':
+        nav.pushNamed(
+          AppRoutes.driverFound,
+          arguments: <String, dynamic>{
+            if (data != null) ...data,
+            if (orderId != null && orderId.trim().isNotEmpty)
+              'orderId': orderId.trim(),
+          },
+        );
       case 'driverHeadingToPickup':
       case 'driverArrived':
       case 'tripStarted':

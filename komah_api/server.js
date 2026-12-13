@@ -18,6 +18,10 @@ const {
   initRatingKomplainTables,
   registerRatingKomplainRoutes,
 } = require('./routes/rating_komplain');
+const {
+  isFcmReady,
+  sendTopicNotification,
+} = require('./services/fcm_sender');
 
 // ── Konfigurasi MySQL: sesuaikan jika berbeda ──
 const DB_CONFIG = {
@@ -247,10 +251,31 @@ app.patch('/orders/:id/advance', wrap(async (req, res) => {
   const at = FLOW.indexOf(row.status);
   if (at < 0 || at === FLOW.length - 1) return res.json(toJson(row));
 
+  const nextStatus = FLOW[at + 1];
   await pool.execute('UPDATE orders SET status = ?, updated_at = ? WHERE id = ?', [
-    FLOW[at + 1], new Date().toISOString(), row.id,
+    nextStatus, new Date().toISOString(), row.id,
   ]);
-  res.json(toJson(await byId(row.id)));
+  const updated = await byId(row.id);
+  if (nextStatus === 'driver_found' && isFcmReady()) {
+    const orderNumber = updated.order_number || `#KM-${updated.id}`;
+    sendTopicNotification({
+      topic: 'komah_driver_found',
+      title: 'Driver Ditemukan!',
+      body: `Driver menerima pesanan ${updated.service} (${orderNumber}) dan segera menuju lokasi penjemputan.`,
+      data: {
+        type: 'driver_found',
+        modul_asal: 'modul_3',
+        orderId: String(updated.id),
+        orderNumber,
+        driverId: '1',
+        driverName: 'Budi',
+        service: updated.service,
+        pickup: updated.pickup || '',
+        destination: updated.destination || '',
+      },
+    }).catch(() => {});
+  }
+  res.json(toJson(updated));
 }));
 
 // ── Auth: normalisasi & validasi ──

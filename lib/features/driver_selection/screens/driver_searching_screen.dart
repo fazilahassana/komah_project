@@ -9,6 +9,8 @@ import 'package:komah_project/features/driver_selection/screens/driver_detail_sc
 import 'package:komah_project/features/driver_selection/screens/driver_flow.dart';
 import 'package:komah_project/features/driver_selection/widgets/driver_route_card.dart';
 import 'package:komah_project/features/driver_selection/widgets/driver_state_view.dart';
+import 'package:komah_project/features/order_tracking/providers/notification_provider.dart';
+import 'package:komah_project/main.dart';
 import 'package:komah_project/models/order.dart';
 import 'package:provider/provider.dart';
 
@@ -43,6 +45,44 @@ class _DriverSearchingScreenState extends State<DriverSearchingScreen> {
       if (driver == null) {
         setState(() => _state = _SearchState.notFound);
         return;
+      }
+      final orderKey =
+          '${widget.order.id ?? widget.order.orderNumber ?? '#KM-02418'}';
+      final orderNumber =
+          widget.order.orderNumber ?? '#KM-${widget.order.id ?? 0}';
+      try {
+        final notif = context.read<NotificationProvider>().addDriverFound(
+          orderId: orderKey,
+          orderNumber: orderNumber,
+          driverName: driver.name,
+          service: widget.order.service,
+          etaText: driver.etaText,
+        );
+        notificationService.notifyDriverFoundAutomatically(
+          context: context,
+          orderId: orderKey,
+          orderNumber: orderNumber,
+          driverId: driver.id,
+          driverName: driver.name,
+          service: widget.order.service,
+          etaText: driver.etaText,
+          pickup: widget.order.pickup,
+          destination: widget.order.destination,
+          title: notif.title,
+          body: notif.body,
+        );
+      } catch (_) {
+        notificationService.notifyDriverFoundAutomatically(
+          context: context,
+          orderId: orderKey,
+          orderNumber: orderNumber,
+          driverId: driver.id,
+          driverName: driver.name,
+          service: widget.order.service,
+          etaText: driver.etaText,
+          pickup: widget.order.pickup,
+          destination: widget.order.destination,
+        );
       }
       Navigator.pushReplacement(
         context,
