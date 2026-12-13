@@ -29,7 +29,40 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 final NotificationProvider _notificationProvider = NotificationProvider();
 final OrderProvider _orderProvider = OrderProvider();
-final CampusSpotProvider _campusSpotProvider = CampusSpotProvider();
+final CampusSpotProvider _campusSpotProvider = CampusSpotProvider()
+  ..onFareChangeDispatched = ({
+    required String notifId,
+    required String title,
+    required String body,
+    required String pickup,
+    required String destination,
+    required int oldFare,
+    required int newFare,
+    required double distanceKm,
+    required String service,
+    required bool sentViaFcm,
+  }) {
+    notificationService.notifyFareChangedAutomatically(
+      notifId: notifId,
+      title: title,
+      body: body,
+      pickup: pickup,
+      destination: destination,
+      oldFare: oldFare,
+      newFare: newFare,
+      distanceKm: distanceKm,
+      service: service,
+      sentViaFcm: sentViaFcm,
+      onLocalPersist: () => _notificationProvider.addIncomingNotification(
+        id: notifId,
+        title: title,
+        body: body,
+        typeRaw: 'fareEstimateChanged',
+        orderId: '',
+        sourceModule: 'modul_2',
+      ),
+    );
+  };
 final DriverProvider _driverProvider = DriverProvider()
   ..addListener(_syncAssignedDriversToMySql);
 final ReviewProvider _reviewProvider = ReviewProvider()

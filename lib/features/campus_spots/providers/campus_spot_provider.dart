@@ -118,6 +118,19 @@ class CampusSpotProvider extends ChangeNotifier {
   DateTime? _lastNotifiedFareAt;
   bool _isLoading = false;
 
+  void Function({
+    required String notifId,
+    required String title,
+    required String body,
+    required String pickup,
+    required String destination,
+    required int oldFare,
+    required int newFare,
+    required double distanceKm,
+    required String service,
+    required bool sentViaFcm,
+  })? onFareChangeDispatched;
+
   List<CampusSpot> get allSpots => _allSpots;
   String get query => _query;
   SpotCategory? get activeCategory => _activeCategory;
@@ -412,9 +425,16 @@ class CampusSpotProvider extends ChangeNotifier {
     required double distanceKm,
     required String service,
   }) async {
+    final distanceLabel = distanceKm.toStringAsFixed(1).replaceAll('.', ',');
+    String notifId = 'fare-${DateTime.now().microsecondsSinceEpoch}';
+    String title = 'Estimasi tarif berubah';
+    String body =
+        'Rute $pickup → $destination ($distanceLabel km): tarif $service berubah dari ${FareEstimator.formatRupiah(oldFare)} menjadi ${FareEstimator.formatRupiah(newFare)}.';
+    bool sentViaFcm = false;
+
     try {
       final uri = Uri.parse('${ApiConfig.baseUrl}/fcm/fare-changed');
-      await http
+      final res = await http
           .post(
             uri,
             headers: const {'Content-Type': 'application/json'},
@@ -429,8 +449,34 @@ class CampusSpotProvider extends ChangeNotifier {
             }),
           )
           .timeout(_timeout);
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        final decoded = jsonDecode(res.body);
+        if (decoded is Map<String, dynamic>) {
+          sentViaFcm = decoded['sentViaFcm'] == true;
+          final serverId = decoded['notifId']?.toString().trim();
+          final serverTitle = decoded['title']?.toString().trim();
+          final serverBody = decoded['body']?.toString().trim();
+          if (serverId != null && serverId.isNotEmpty) notifId = serverId;
+          if (serverTitle != null && serverTitle.isNotEmpty) title = serverTitle;
+          if (serverBody != null && serverBody.isNotEmpty) body = serverBody;
+        }
+      }
     } catch (_) {
+      sentViaFcm = false;
     }
+
+    onFareChangeDispatched?.call(
+      notifId: notifId,
+      title: title,
+      body: body,
+      pickup: pickup,
+      destination: destination,
+      oldFare: oldFare,
+      newFare: newFare,
+      distanceKm: distanceKm,
+      service: service,
+      sentViaFcm: sentViaFcm,
+    );
   }
 
   Future<void> loadSpots() async {

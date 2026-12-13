@@ -94,6 +94,7 @@ class NotificationService {
   bool _initialized = false;
   String? _lastDriverFoundSignature;
   DateTime? _lastDriverFoundAt;
+  final Set<String> _receivedFcmIds = <String>{};
 
   bool get hasPendingInitialMessage =>
       _pendingInitialMessage != null || _pendingNativeTapPayload != null;
@@ -174,6 +175,7 @@ class NotificationService {
     _messageSubscription = FirebaseMessaging.onMessage.listen((RemoteMessage message) {
       debugPrint('Pesan foreground: ${message.messageId}');
       debugPrint('Data pesan: ${message.data}');
+      _recordReceivedFcm(message);
       onMessageReceived?.call(message);
       unawaited(_handleForegroundMessage(message));
     });
@@ -181,9 +183,21 @@ class NotificationService {
     _openedAppSubscription?.cancel();
     _openedAppSubscription =
         FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+      _recordReceivedFcm(message);
       onMessageReceived?.call(message);
       _handleMessageTap(message);
     });
+  }
+
+  void _recordReceivedFcm(RemoteMessage message) {
+    final notifId = message.data['notifId']?.toString().trim();
+    if (notifId != null && notifId.isNotEmpty) {
+      _receivedFcmIds.add(notifId);
+    }
+    final msgId = message.messageId?.trim();
+    if (msgId != null && msgId.isNotEmpty) {
+      _receivedFcmIds.add(msgId);
+    }
   }
 
   bool _isModul1OrderMessage(Map<String, dynamic> data, String? type) {
@@ -417,12 +431,12 @@ class NotificationService {
     }
   }
 
-  Future<void> showLocalSystemNotification({
+  Future<bool> showLocalSystemNotification({
     required String title,
     required String body,
     required Map<String, dynamic> data,
   }) async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
     try {
       await _soundChannel.invokeMethod<void>('showSystemNotification', {
         'title': title,
@@ -433,8 +447,61 @@ class NotificationService {
           'body': body,
         },
       });
+      return true;
     } catch (_) {
+      return false;
     }
+  }
+
+  Future<void> notifyFareChangedAutomatically({
+    required String notifId,
+    required String title,
+    required String body,
+    required String pickup,
+    required String destination,
+    required int oldFare,
+    required int newFare,
+    required double distanceKm,
+    required String service,
+    required bool sentViaFcm,
+    void Function()? onLocalPersist,
+  }) async {
+    Future<void> triggerLocalFallback() async {
+      onLocalPersist?.call();
+      final payload = <String, dynamic>{
+        'notifId': notifId,
+        'type': 'fareEstimateChanged',
+        'modul_asal': 'modul_2',
+        'pickup': pickup,
+        'destination': destination,
+        'oldFare': oldFare > 0 ? oldFare.toString() : '',
+        'newFare': newFare.toString(),
+        'distanceKm': distanceKm.toString(),
+        'service': service,
+      };
+      final shownSystem = await showLocalSystemNotification(
+        title: title,
+        body: body,
+        data: payload,
+      );
+      if (!shownSystem) {
+        showLocalNotificationBanner(
+          title: title,
+          body: body,
+          type: 'fareEstimateChanged',
+          data: payload,
+        );
+      }
+    }
+
+    if (!sentViaFcm || kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      await triggerLocalFallback();
+      return;
+    }
+
+    await Future<void>.delayed(const Duration(seconds: 4));
+    if (_receivedFcmIds.contains(notifId)) return;
+    await triggerLocalFallback();
   }
 
   bool _isDriverFoundType(String? type) {

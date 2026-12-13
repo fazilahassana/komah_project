@@ -363,13 +363,6 @@ function registerOrderTrackingRoutes(app, getPool, wrap) {
       });
     }
 
-    if (!isFcmReady()) {
-      return res.status(503).json({
-        ok: false,
-        message: 'Firebase Admin SDK belum aktif di server.',
-      });
-    }
-
     const distanceLabel = distanceKm.toFixed(1).replace('.', ',');
     const title = 'Estimasi tarif berubah';
     const hasOldFare =
@@ -393,6 +386,18 @@ function registerOrderTrackingRoutes(app, getPool, wrap) {
       [notifId, userId, title, body, Number(minOrder) - 1]
     );
 
+    if (!isFcmReady()) {
+      return res.json({
+        ok: true,
+        sentViaFcm: false,
+        notifId,
+        title,
+        body,
+        topic: FARE_UPDATES_TOPIC,
+        message: 'Notifikasi disimpan tanpa FCM karena Firebase Admin SDK belum aktif di server.',
+      });
+    }
+
     const result = await sendTopicNotification({
       topic: FARE_UPDATES_TOPIC,
       title,
@@ -413,15 +418,23 @@ function registerOrderTrackingRoutes(app, getPool, wrap) {
     });
 
     if (!result.ok) {
-      return res.status(500).json({
-        ok: false,
+      return res.json({
+        ok: true,
+        sentViaFcm: false,
+        notifId,
+        title,
+        body,
+        topic: FARE_UPDATES_TOPIC,
         error: result.error,
       });
     }
 
     res.json({
       ok: true,
+      sentViaFcm: true,
       notifId,
+      title,
+      body,
       messageId: result.messageId,
       topic: FARE_UPDATES_TOPIC,
     });
