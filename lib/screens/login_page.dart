@@ -181,11 +181,11 @@ class _LoginPageState extends State<LoginPage> {
                                           .copyWith(fontSize: 14),
                                     ),
                                     const SizedBox(height: 24),
-                                    const FieldLabel('Nomor HP atau Email',
+                                    const FieldLabel('Email, Nomor HP, atau NIM',
                                         required: true),
                                     KomahTextField(
                                       controller: _identifierController,
-                                      hint: 'Masukkan nomor hp atau email',
+                                      hint: 'Masukkan email, nomor HP, atau NIM',
                                       enabled: !_isLoading,
                                       keyboardType: TextInputType.emailAddress,
                                       textInputAction: TextInputAction.next,

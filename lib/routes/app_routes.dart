@@ -40,7 +40,9 @@ import 'package:komah_project/features/rating_komplain/screens/share_trip_screen
 import '../models/item.dart';
 import '../models/order.dart';
 import '../screens/catatan_form_screen.dart';
+import '../screens/change_password_screen.dart';
 import '../screens/detail_screen.dart';
+import '../screens/edit_profile_screen.dart';
 import '../screens/home_page.dart';
 import '../screens/login_page.dart';
 import '../screens/not_found_screen.dart';
@@ -52,6 +54,7 @@ import '../screens/order_form_page.dart';
 import '../screens/order_success_page.dart';
 import '../screens/orders_page.dart';
 import '../screens/processing_page.dart';
+import '../screens/profile_screen.dart';
 import '../screens/register_page.dart';
 import '../screens/select_service_page.dart';
 import '../screens/splash_page.dart';
@@ -64,6 +67,9 @@ class AppRoutes {
   static const String login = '/login';
   static const String register = '/register';
   static const String home = '/home';
+  static const String profile = '/profile';
+  static const String editProfile = '/edit-profile';
+  static const String changePassword = '/change-password';
 
   static const String selectService = '/select-service';
   static const String orderForm = '/order-form';
@@ -139,6 +145,15 @@ class AppRoutes {
 
       case register:
         return _page<String>(const RegisterPage(), settings);
+
+      case profile:
+        return _page<void>(const ProfileScreen(), settings);
+
+      case editProfile:
+        return _page<bool>(const EditProfileScreen(), settings);
+
+      case changePassword:
+        return _page<bool>(const ChangePasswordScreen(), settings);
 
       case orderForm:
         final args = settings.arguments;

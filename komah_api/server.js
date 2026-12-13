@@ -261,26 +261,95 @@ function normalizeIdentifier(raw) {
   if (v.startsWith('62')) v = '0' + v.substring(2);
   return v;
 }
+function normalizePhone(raw) {
+  let v = String(raw || '').trim().replace(/[\s\-+]/g, '');
+  if (v.startsWith('62')) v = '0' + v.substring(2);
+  return v;
+}
 const EMAIL_RE = /^[\w.\-+]+@[\w\-]+(\.[\w\-]+)+$/;
 const PHONE_RE = /^(08|62)\d{8,11}$/;
+const NIM_RE = /^\d{6,20}$/;
 const isValidIdentifier = (raw) =>
   EMAIL_RE.test(raw) || PHONE_RE.test(raw.replace(/[\s\-+]/g, ''));
 const isValidPassword = (p) => p.length >= 8 && /[A-Za-z]/.test(p) && /\d/.test(p);
 
-// ── POST /auth/register ──
+function toUserJson(u) {
+  const ident = String(u.identifier || '');
+  const email = u.email || (ident.includes('@') ? ident : '');
+  const phone = u.phone || (!ident.includes('@') ? ident : '');
+  return {
+    id: u.id,
+    name: u.name,
+    nim: u.nim || '',
+    email,
+    phone,
+    identifier: ident,
+    photo: u.photo || null,
+  };
+}
+
+// ── POST /auth/register (SUP-01) ──
 app.post('/auth/register', wrap(async (req, res) => {
   const name = str(req.body.name);
+  const nim = str(req.body.nim);
+  const rawEmail = str(req.body.email);
+  const rawPhone = str(req.body.phone);
   const raw = str(req.body.identifier);
   const password = String(req.body.password || '');
 
   if (name.length < 3 || !/^[a-zA-Z\s.'\-]+$/.test(name)) {
     return res.status(400).json({ message: 'Nama minimal 3 karakter dan hanya berisi huruf.' });
   }
-  if (!isValidIdentifier(raw)) {
-    return res.status(400).json({ message: 'Masukkan email atau nomor HP yang valid.' });
-  }
   if (!isValidPassword(password)) {
     return res.status(400).json({ message: 'Kata sandi minimal 8 karakter, berisi huruf dan angka.' });
+  }
+
+  const hasFullFields = Boolean(nim || rawEmail || rawPhone);
+  if (hasFullFields) {
+    if (!NIM_RE.test(nim)) {
+      return res.status(400).json({ message: 'NIM wajib diisi dan hanya boleh angka (6-20 digit).' });
+    }
+    if (!EMAIL_RE.test(rawEmail.toLowerCase())) {
+      return res.status(400).json({ message: 'Masukkan email yang valid.' });
+    }
+    if (!PHONE_RE.test(rawPhone.replace(/[\s\-+]/g, ''))) {
+      return res.status(400).json({ message: 'Masukkan nomor HP yang valid (contoh: 08xxxx).' });
+    }
+
+    const email = rawEmail.toLowerCase();
+    const phone = normalizePhone(rawPhone);
+    const identifier = email;
+
+    const [dupNim] = await pool.execute('SELECT id FROM users WHERE nim = ?', [nim]);
+    if (dupNim.length > 0) {
+      return res.status(409).json({ message: 'NIM sudah terdaftar.' });
+    }
+    const [dupEmail] = await pool.execute(
+      'SELECT id FROM users WHERE identifier = ? OR email = ?',
+      [email, email]
+    );
+    if (dupEmail.length > 0) {
+      return res.status(409).json({ message: 'Email sudah terdaftar.' });
+    }
+    const [dupPhone] = await pool.execute(
+      'SELECT id FROM users WHERE phone = ? OR identifier = ?',
+      [phone, phone]
+    );
+    if (dupPhone.length > 0) {
+      return res.status(409).json({ message: 'Nomor HP sudah terdaftar.' });
+    }
+
+    const hash = await bcrypt.hash(password, 10);
+    const [r] = await pool.execute(
+      'INSERT INTO users (name, identifier, nim, email, phone, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [name, identifier, nim, email, phone, hash, new Date().toISOString()]
+    );
+    const [createdRows] = await pool.execute('SELECT * FROM users WHERE id = ?', [r.insertId]);
+    return res.status(201).json(toUserJson(createdRows[0]));
+  }
+
+  if (!isValidIdentifier(raw)) {
+    return res.status(400).json({ message: 'Masukkan email atau nomor HP yang valid.' });
   }
 
   const identifier = normalizeIdentifier(raw);
@@ -292,24 +361,132 @@ app.post('/auth/register', wrap(async (req, res) => {
   }
 
   const hash = await bcrypt.hash(password, 10);
+  const legacyEmail = identifier.includes('@') ? identifier : null;
+  const legacyPhone = !identifier.includes('@') ? identifier : null;
   const [r] = await pool.execute(
-    'INSERT INTO users (name, identifier, password_hash, created_at) VALUES (?, ?, ?, ?)',
-    [name, identifier, hash, new Date().toISOString()]
+    'INSERT INTO users (name, identifier, email, phone, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    [name, identifier, legacyEmail, legacyPhone, hash, new Date().toISOString()]
   );
-  res.status(201).json({ id: r.insertId, name, identifier });
+  const [createdRows] = await pool.execute('SELECT * FROM users WHERE id = ?', [r.insertId]);
+  res.status(201).json(toUserJson(createdRows[0]));
 }));
 
-// ── POST /auth/login ──
+// ── POST /auth/login (SUP-02) ──
 app.post('/auth/login', wrap(async (req, res) => {
-  const identifier = normalizeIdentifier(req.body.identifier);
+  const raw = str(req.body.identifier);
+  const identifier = normalizeIdentifier(raw);
+  const phoneNorm = normalizePhone(raw);
   const password = String(req.body.password || '');
 
-  const [rows] = await pool.execute('SELECT * FROM users WHERE identifier = ?', [identifier]);
+  const [rows] = await pool.execute(
+    'SELECT * FROM users WHERE identifier = ? OR email = ? OR phone = ? OR nim = ? LIMIT 1',
+    [identifier, raw.toLowerCase(), phoneNorm, raw]
+  );
   const user = rows[0];
   if (!user || !(await bcrypt.compare(password, user.password_hash))) {
-    return res.status(401).json({ message: 'Email/nomor HP atau kata sandi salah.' });
+    return res.status(401).json({ message: 'Email/nomor HP/NIM atau kata sandi salah.' });
   }
-  res.json({ id: user.id, name: user.name, identifier: user.identifier });
+  res.json(toUserJson(user));
+}));
+
+// ── GET /auth/profile/:id (SUP-04) ──
+app.get('/auth/profile/:id', wrap(async (req, res) => {
+  const [rows] = await pool.execute('SELECT * FROM users WHERE id = ?', [req.params.id]);
+  if (rows.length === 0) {
+    return res.status(404).json({ message: 'Pengguna tidak ditemukan.' });
+  }
+  res.json(toUserJson(rows[0]));
+}));
+
+// ── PUT /auth/profile/:id (SUP-04) ──
+app.put('/auth/profile/:id', wrap(async (req, res) => {
+  const userId = Number(req.params.id);
+  const [existingRows] = await pool.execute('SELECT * FROM users WHERE id = ?', [userId]);
+  if (existingRows.length === 0) {
+    return res.status(404).json({ message: 'Pengguna tidak ditemukan.' });
+  }
+  const current = existingRows[0];
+
+  const name = str(req.body.name);
+  const nim = str(req.body.nim);
+  const rawEmail = str(req.body.email);
+  const rawPhone = str(req.body.phone);
+  const hasPhoto = req.body.photo !== undefined;
+  const photo = hasPhoto ? (req.body.photo ? String(req.body.photo) : null) : current.photo;
+
+  if (name.length < 3 || !/^[a-zA-Z\s.'\-]+$/.test(name)) {
+    return res.status(400).json({ message: 'Nama minimal 3 karakter dan hanya berisi huruf.' });
+  }
+  if (!NIM_RE.test(nim)) {
+    return res.status(400).json({ message: 'NIM wajib diisi dan hanya boleh angka (6-20 digit).' });
+  }
+  if (!EMAIL_RE.test(rawEmail.toLowerCase())) {
+    return res.status(400).json({ message: 'Masukkan email yang valid.' });
+  }
+  if (!PHONE_RE.test(rawPhone.replace(/[\s\-+]/g, ''))) {
+    return res.status(400).json({ message: 'Masukkan nomor HP yang valid (contoh: 08xxxx).' });
+  }
+  if (photo && photo.length > 7_000_000) {
+    return res.status(400).json({ message: 'Ukuran foto profil terlalu besar.' });
+  }
+
+  const email = rawEmail.toLowerCase();
+  const phone = normalizePhone(rawPhone);
+
+  const [dupNim] = await pool.execute('SELECT id FROM users WHERE nim = ? AND id != ?', [nim, userId]);
+  if (dupNim.length > 0) {
+    return res.status(409).json({ message: 'NIM sudah digunakan akun lain.' });
+  }
+  const [dupEmail] = await pool.execute(
+    'SELECT id FROM users WHERE (email = ? OR identifier = ?) AND id != ?',
+    [email, email, userId]
+  );
+  if (dupEmail.length > 0) {
+    return res.status(409).json({ message: 'Email sudah digunakan akun lain.' });
+  }
+  const [dupPhone] = await pool.execute(
+    'SELECT id FROM users WHERE (phone = ? OR identifier = ?) AND id != ?',
+    [phone, phone, userId]
+  );
+  if (dupPhone.length > 0) {
+    return res.status(409).json({ message: 'Nomor HP sudah digunakan akun lain.' });
+  }
+
+  await pool.execute(
+    'UPDATE users SET name = ?, nim = ?, email = ?, phone = ?, identifier = ?, photo = ? WHERE id = ?',
+    [name, nim, email, phone, email, photo, userId]
+  );
+  const [updatedRows] = await pool.execute('SELECT * FROM users WHERE id = ?', [userId]);
+  res.json(toUserJson(updatedRows[0]));
+}));
+
+// ── PUT /auth/password (SUP-03) ──
+app.put('/auth/password', wrap(async (req, res) => {
+  const userId = Number(req.body.userId);
+  const currentPassword = String(req.body.currentPassword || '');
+  const newPassword = String(req.body.newPassword || '');
+
+  if (!userId) {
+    return res.status(400).json({ message: 'Akun pengguna tidak valid.' });
+  }
+  const [rows] = await pool.execute('SELECT * FROM users WHERE id = ?', [userId]);
+  if (rows.length === 0) {
+    return res.status(404).json({ message: 'Pengguna tidak ditemukan.' });
+  }
+  const user = rows[0];
+  if (!(await bcrypt.compare(currentPassword, user.password_hash))) {
+    return res.status(401).json({ message: 'Kata sandi lama tidak sesuai.' });
+  }
+  if (!isValidPassword(newPassword)) {
+    return res.status(400).json({ message: 'Kata sandi baru minimal 8 karakter, berisi huruf dan angka.' });
+  }
+  if (newPassword === currentPassword) {
+    return res.status(400).json({ message: 'Kata sandi baru harus berbeda dari kata sandi lama.' });
+  }
+
+  const hash = await bcrypt.hash(newPassword, 10);
+  await pool.execute('UPDATE users SET password_hash = ? WHERE id = ?', [hash, userId]);
+  res.json({ ok: true, message: 'Kata sandi berhasil diubah.' });
 }));
 
 // ── Siapkan database dan tabel, lalu jalankan server ──
@@ -359,20 +536,49 @@ async function start() {
       id            INT AUTO_INCREMENT PRIMARY KEY,
       name          VARCHAR(100) NOT NULL,
       identifier    VARCHAR(100) NOT NULL UNIQUE,
+      nim           VARCHAR(30)  NULL,
+      email         VARCHAR(100) NULL,
+      phone         VARCHAR(30)  NULL,
+      photo         LONGTEXT     NULL,
       password_hash VARCHAR(100) NOT NULL,
       created_at    VARCHAR(40)  NOT NULL
     ) CHARACTER SET utf8mb4
   `);
 
+  for (const colDef of [
+    'nim VARCHAR(30) NULL',
+    'email VARCHAR(100) NULL',
+    'phone VARCHAR(30) NULL',
+    'photo LONGTEXT NULL',
+  ]) {
+    try {
+      await pool.query(`ALTER TABLE users ADD COLUMN ${colDef}`);
+    } catch (e) {
+      if (e.errno !== 1060) throw e;
+    }
+  }
+
   // Akun contoh (dibuat jika belum ada): yaya@komah.com & 081234567890.
   const demoHash = await bcrypt.hash('komah123', 10);
-  for (const id of ['yaya@komah.com', '081234567890']) {
-    const [e] = await pool.execute('SELECT id FROM users WHERE identifier = ?', [id]);
+  const demoSeeds = [
+    { id: 'yaya@komah.com', nim: '2311521001', email: 'yaya@komah.com', phone: '081234567891' },
+    { id: '081234567890', nim: '2311521002', email: 'yaya.hp@komah.com', phone: '081234567890' },
+  ];
+  for (const seed of demoSeeds) {
+    const [e] = await pool.execute('SELECT id, nim, email, phone FROM users WHERE identifier = ?', [seed.id]);
     if (e.length === 0) {
       await pool.execute(
-        'INSERT INTO users (name, identifier, password_hash, created_at) VALUES (?, ?, ?, ?)',
-        ['Yaya', id, demoHash, new Date().toISOString()]
+        'INSERT INTO users (name, identifier, nim, email, phone, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        ['Yaya', seed.id, seed.nim, seed.email, seed.phone, demoHash, new Date().toISOString()]
       );
+    } else {
+      const row = e[0];
+      if (!row.nim || !row.email || !row.phone) {
+        await pool.execute(
+          'UPDATE users SET nim = COALESCE(NULLIF(nim, ""), ?), email = COALESCE(NULLIF(email, ""), ?), phone = COALESCE(NULLIF(phone, ""), ?) WHERE id = ?',
+          [seed.nim, seed.email, seed.phone, row.id]
+        );
+      }
     }
   }
   

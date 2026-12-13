@@ -32,12 +32,17 @@ OutlineInputBorder _border(Color c, [double w = 1]) => OutlineInputBorder(
       borderSide: BorderSide(color: c, width: w),
     );
 
-InputDecoration komahDecoration({String? hint, IconData? prefixIcon}) {
+InputDecoration komahDecoration({
+  String? hint,
+  IconData? prefixIcon,
+  Widget? suffixIcon,
+}) {
   return InputDecoration(
     hintText: hint,
     hintStyle: AppTextStyles.screenSubtitle.copyWith(fontSize: 14),
     prefixIcon:
         prefixIcon == null ? null : Icon(prefixIcon, color: AppColors.gray),
+    suffixIcon: suffixIcon,
     filled: true,
     fillColor: AppColors.white,
     isDense: true,
@@ -65,6 +70,7 @@ class KomahTextField extends StatelessWidget {
     this.keyboardType,
     this.enabled = true,
     this.prefixIcon,
+    this.suffixIcon,
     this.onChanged,
     this.textInputAction,
     this.inputFormatters,
@@ -79,6 +85,7 @@ class KomahTextField extends StatelessWidget {
   final TextInputType? keyboardType;
   final bool enabled;
   final IconData? prefixIcon;
+  final Widget? suffixIcon;
   final ValueChanged<String>? onChanged;
   final TextInputAction? textInputAction;
   final List<TextInputFormatter>? inputFormatters;
@@ -97,7 +104,11 @@ class KomahTextField extends StatelessWidget {
       onChanged: onChanged,
       textInputAction: textInputAction,
       style: AppTextStyles.fieldLabel.copyWith(fontWeight: FontWeight.w400),
-      decoration: komahDecoration(hint: hint, prefixIcon: prefixIcon),
+      decoration: komahDecoration(
+        hint: hint,
+        prefixIcon: prefixIcon,
+        suffixIcon: suffixIcon,
+      ),
       inputFormatters: inputFormatters,
       obscureText: obscureText,
     );

@@ -1,11 +1,14 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 
+import '../core/services/api_config.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
 import '../core/theme/app_text_styles.dart';
@@ -15,6 +18,42 @@ import '../routes/app_routes.dart';
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   debugPrint('Pesan background diterima: ${message.messageId}');
   debugPrint('Data: ${message.data}');
+  final title = message.notification?.title ??
+      (message.data['title'] as String?) ??
+      'Notifikasi baru KOMAH';
+  final body = message.notification?.body ??
+      (message.data['body'] as String?) ??
+      'Ada pembaruan untuk pesanan kamu.';
+  final type = (message.data['type'] as String?) ?? 'driverHeadingToPickup';
+  final orderId =
+      ((message.data['orderId'] ?? message.data['itemId']) as String?) ??
+          (type == 'fareEstimateChanged' ? '' : '#KM-02418');
+  final sourceModule =
+      (message.data['modul_asal'] ?? message.data['sourceModule']) as String? ??
+          (type == 'fareEstimateChanged' ? 'modul_2' : 'modul_1');
+  final id = (message.data['notifId'] as String?) ??
+      message.messageId ??
+      'fcm-${DateTime.now().millisecondsSinceEpoch}';
+  try {
+    await http
+        .post(
+          Uri.parse('${ApiConfig.baseUrl}/notifications'),
+          headers: const {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'id': id,
+            'userId': 'all',
+            'sourceModule': sourceModule,
+            'modul_asal': sourceModule,
+            'title': title,
+            'body': body,
+            'timeLabel': 'Baru saja',
+            'type': type,
+            'orderId': orderId,
+          }),
+        )
+        .timeout(const Duration(seconds: 4));
+  } catch (_) {
+  }
 }
 
 class NotificationService {

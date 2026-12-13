@@ -284,6 +284,8 @@ function registerOrderTrackingRoutes(app, getPool, wrap) {
   }));
 
   app.post('/fcm/fare-changed', wrap(async (req, res) => {
+    const pool = getPool();
+    const userId = str(req.body.userId) || 'all';
     const pickup = str(req.body.pickup);
     const destination = str(req.body.destination);
     const service = str(req.body.service) || 'Antar Orang';
@@ -316,12 +318,28 @@ function registerOrderTrackingRoutes(app, getPool, wrap) {
     const body = hasOldFare
       ? `Rute ${pickup} → ${destination} (${distanceLabel} km): tarif ${service} berubah dari ${formatRupiah(oldFare)} menjadi ${formatRupiah(newFare)}.`
       : `Rute ${pickup} → ${destination} (${distanceLabel} km): estimasi tarif ${service} menjadi ${formatRupiah(newFare)}.`;
+    const notifId = `fare-${Date.now()}`;
+
+    const [[{ minOrder }]] = await pool.execute(
+      'SELECT COALESCE(MIN(sort_order), 0) AS minOrder FROM notifications'
+    );
+    await pool.execute(
+      `INSERT INTO notifications
+        (id, user_id, modul_asal, title, body, time_label, type, order_id, is_read, sort_order)
+       VALUES (?, ?, 'modul_2', ?, ?, 'Baru saja', 'fareEstimateChanged', '', 0, ?)
+       ON DUPLICATE KEY UPDATE
+        title = VALUES(title),
+        body = VALUES(body),
+        time_label = VALUES(time_label)`,
+      [notifId, userId, title, body, Number(minOrder) - 1]
+    );
 
     const result = await sendTopicNotification({
       topic: FARE_UPDATES_TOPIC,
       title,
       body,
       data: {
+        notifId,
         type: 'fareEstimateChanged',
         modul_asal: 'modul_2',
         pickup,
@@ -344,6 +362,7 @@ function registerOrderTrackingRoutes(app, getPool, wrap) {
 
     res.json({
       ok: true,
+      notifId,
       messageId: result.messageId,
       topic: FARE_UPDATES_TOPIC,
     });

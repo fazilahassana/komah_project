@@ -76,7 +76,9 @@ final NotificationService notificationService = NotificationService(
     final sourceModule =
         (message.data['modul_asal'] ?? message.data['sourceModule']) as String?;
     _notificationProvider.addIncomingNotification(
-      id: message.messageId ?? 'fcm-${DateTime.now().millisecondsSinceEpoch}',
+      id: (message.data['notifId'] as String?) ??
+          message.messageId ??
+          'fcm-${DateTime.now().millisecondsSinceEpoch}',
       title: title,
       body: body,
       typeRaw: typeRaw,

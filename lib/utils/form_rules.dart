@@ -4,6 +4,7 @@ class FormRules {
 
   static final _email = RegExp(r'^[\w.+-]+@[\w-]+(\.[\w-]+)+$');
   static final _phone = RegExp(r'^(\+62|62|0)8[1-9][0-9]{6,11}$');
+  static final _nim = RegExp(r'^[0-9]{6,20}$');
   static final _nameChars = RegExp(r"^[\p{L} .'-]+$", unicode: true);
 
   static String? name(String? v) {
@@ -15,19 +16,48 @@ class FormRules {
     return null;
   }
 
-  static String? identifier(String? v) {
+  static String? nim(String? v) {
     final t = (v ?? '').trim();
-    if (t.isEmpty) return 'Nomor HP atau email wajib diisi, ya.';
-    final phone = t.replaceAll(RegExp(r'[\s-]'), '');
-    if (_email.hasMatch(t) || _phone.hasMatch(phone)) return null;
-    return 'Masukkan nomor HP atau email yang valid.';
+    if (t.isEmpty) return 'NIM wajib diisi, ya.';
+    if (!_nim.hasMatch(t)) return 'NIM harus berupa angka 6-20 digit.';
+    return null;
   }
 
-  /// Untuk Registrasi.
+  static String? email(String? v) {
+    final t = (v ?? '').trim();
+    if (t.isEmpty) return 'Email wajib diisi, ya.';
+    if (!_email.hasMatch(t)) return 'Masukkan alamat email yang valid.';
+    return null;
+  }
+
+  static String? phone(String? v) {
+    final t = (v ?? '').trim();
+    if (t.isEmpty) return 'Nomor HP wajib diisi, ya.';
+    final normalized = t.replaceAll(RegExp(r'[\s-]'), '');
+    if (!_phone.hasMatch(normalized)) {
+      return 'Masukkan nomor HP yang valid (contoh: 08xxxx).';
+    }
+    return null;
+  }
+
+  static String? identifier(String? v) {
+    final t = (v ?? '').trim();
+    if (t.isEmpty) return 'Email, nomor HP, atau NIM wajib diisi, ya.';
+    final phone = t.replaceAll(RegExp(r'[\s-]'), '');
+    if (_email.hasMatch(t) || _phone.hasMatch(phone) || _nim.hasMatch(t)) {
+      return null;
+    }
+    return 'Masukkan email, nomor HP, atau NIM yang valid.';
+  }
+
+  /// Untuk Registrasi dan Ubah Password.
   static String? newPassword(String? v) {
     final t = v ?? '';
     if (t.isEmpty) return 'Kata sandi wajib diisi, ya.';
     if (t.length < 8) return 'Pakai minimal 8 karakter, ya.';
+    if (!RegExp(r'[A-Za-z]').hasMatch(t) || !RegExp(r'[0-9]').hasMatch(t)) {
+      return 'Kata sandi harus kombinasi huruf dan angka.';
+    }
     return null;
   }
 

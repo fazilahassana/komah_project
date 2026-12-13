@@ -169,6 +169,12 @@ class _FavoriteAddressListScreenState extends State<FavoriteAddressListScreen> {
             );
           } else if (index == 1) {
             Navigator.pushReplacementNamed(context, AppRoutes.orders);
+          } else if (index == 3) {
+            if (Navigator.canPop(context)) {
+              Navigator.pop(context);
+            } else {
+              Navigator.pushReplacementNamed(context, AppRoutes.profile);
+            }
           } else if (index == 2) {
             ScaffoldMessenger.of(context)
               ..clearSnackBars()

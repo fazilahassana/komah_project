@@ -16,7 +16,7 @@ class AppBottomNav extends StatelessWidget {
     } else if (i == 1) {
       Navigator.pushReplacementNamed(context, AppRoutes.orders);
     } else if (i == 3) {
-      Navigator.pushNamed(context, AppRoutes.favoriteAddresses);
+      Navigator.pushReplacementNamed(context, AppRoutes.profile);
     } else {
       ScaffoldMessenger.of(context)
         ..clearSnackBars()

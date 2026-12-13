@@ -69,7 +69,7 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
       return;
     }
     if (index == 3) {
-      Navigator.pushReplacementNamed(context, AppRoutes.favoriteAddresses);
+      Navigator.pushReplacementNamed(context, AppRoutes.profile);
       return;
     }
     _showSnack(context, 'Halaman belum tersedia');
