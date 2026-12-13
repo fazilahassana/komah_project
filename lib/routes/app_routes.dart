@@ -13,6 +13,7 @@ import 'package:komah_project/features/favorite_address/screens/deleting_address
 import 'package:komah_project/features/favorite_address/screens/favorite_address_list_screen.dart';
 import 'package:komah_project/features/favorite_address/screens/map_picker_screen.dart';
 import 'package:komah_project/features/favorite_address/screens/saving_address_screen.dart';
+import 'package:komah_project/features/order_tracking/screens/chat_list_screen.dart';
 import 'package:komah_project/features/order_tracking/screens/driver_chat_screen.dart';
 import 'package:komah_project/features/order_tracking/screens/notification_screen.dart';
 import 'package:komah_project/features/order_tracking/screens/order_completed_screen.dart';
@@ -94,6 +95,7 @@ class AppRoutes {
   static const String mapPicker = MapPickerScreen.routeName;
   static const String notifications = NotificationScreen.routeName;
   static const String orderTracking = OrderTrackingScreen.routeName;
+  static const String chatList = ChatListScreen.routeName;
   static const String driverChat = DriverChatScreen.routeName;
   static const String orderHistory = OrderHistoryScreen.routeName;
   static const String orderCompleted = OrderCompletedScreen.routeName;
@@ -136,6 +138,7 @@ class AppRoutes {
     onboarding: (_) => const OnboardingPage(),
     login: (_) => const LoginPage(),
     home: (_) => const HomePage(),
+    chatList: (_) => const ChatListScreen(),
   };
 
   static Route<dynamic>? onGenerateRoute(RouteSettings settings) {
@@ -266,52 +269,37 @@ class AppRoutes {
 
       // ── Fitur Pembayaran ──
       case paymentMethod:
-        if (settings.arguments == null) {
-          return _page<void>(const SplashPage(), settings);
-        }
         return _page<void>(
           PaymentMethodScreen(
-            order: PaymentOrder.fromArgument(settings.arguments),
+            order: _resolvePaymentOrderArg(settings.arguments),
           ),
           settings,
         );
       case paymentQris:
-        if (settings.arguments == null) {
-          return _page<void>(const SplashPage(), settings);
-        }
         return _page<void>(
           PaymentQrisScreen(
-            order: PaymentOrder.fromArgument(settings.arguments),
+            order: _resolvePaymentOrderArg(settings.arguments),
           ),
           settings,
         );
       case paymentCash:
-        if (settings.arguments == null) {
-          return _page<void>(const SplashPage(), settings);
-        }
         return _page<void>(
           PaymentCashScreen(
-            order: PaymentOrder.fromArgument(settings.arguments),
+            order: _resolvePaymentOrderArg(settings.arguments),
           ),
           settings,
         );
       case paymentVerification:
-        if (settings.arguments == null) {
-          return _page<void>(const SplashPage(), settings);
-        }
         return _page<void>(
           PaymentVerificationScreen(
-            order: PaymentOrder.fromArgument(settings.arguments),
+            order: _resolvePaymentOrderArg(settings.arguments),
           ),
           settings,
         );
       case paymentSuccess:
-        if (settings.arguments == null) {
-          return _page<void>(const SplashPage(), settings);
-        }
         return _page<void>(
           PaymentSuccessScreen(
-            order: PaymentOrder.fromArgument(settings.arguments),
+            order: _resolvePaymentOrderArg(settings.arguments),
           ),
           settings,
         );
@@ -428,6 +416,16 @@ class AppRoutes {
       builder: (_) => NotFoundScreen(routeName: settings.name),
       settings: settings,
     );
+  }
+
+  static PaymentOrder _resolvePaymentOrderArg(Object? raw) {
+    if (raw == null || raw is Map || raw is String) {
+      return PaymentOrder.fromNotificationPayload(
+        raw,
+        knownOrders: OrderRepository().orders,
+      );
+    }
+    return PaymentOrder.fromArgument(raw);
   }
 
   static (Order, DriverProfile) _resolveDriverFoundArgs(Object? raw) {

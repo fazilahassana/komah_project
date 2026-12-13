@@ -70,6 +70,8 @@ class _NotificationScreenState extends State<NotificationScreen> {
         return Icons.receipt_long_outlined;
       case NotificationType.fareEstimateChanged:
         return Icons.price_change_outlined;
+      case NotificationType.paymentStatus:
+        return Icons.payments_outlined;
     }
   }
 
@@ -123,6 +125,30 @@ class _NotificationScreenState extends State<NotificationScreen> {
         spotProvider.applyNotificationPayload({'body': item.body});
         Navigator.pushNamed(context, AppRoutes.fareEstimate);
       }
+      return;
+    }
+
+    if (item.type == NotificationType.paymentStatus) {
+      final lowerTitle = item.title.toLowerCase();
+      final lowerBody = item.body.toLowerCase();
+      String targetRoute = AppRoutes.paymentSuccess;
+      if (lowerTitle.contains('menunggu pembayaran') ||
+          lowerTitle.contains('tertunda') ||
+          lowerBody.contains('selesaikan pembayaran') ||
+          lowerBody.contains('coba lagi')) {
+        targetRoute = AppRoutes.paymentMethod;
+      } else if (lowerTitle.contains('sedang diverifikasi')) {
+        targetRoute = AppRoutes.paymentVerification;
+      }
+      Navigator.pushNamed(
+        context,
+        targetRoute,
+        arguments: <String, dynamic>{
+          'orderId': item.orderId,
+          'title': item.title,
+          'body': item.body,
+        },
+      );
       return;
     }
 

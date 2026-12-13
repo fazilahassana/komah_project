@@ -9,7 +9,6 @@ import 'package:komah_project/features/payment/providers/payment_provider.dart';
 import 'package:komah_project/features/payment/widgets/payment_widgets.dart';
 import 'package:komah_project/main.dart';
 import 'package:komah_project/routes/app_routes.dart';
-import 'package:komah_project/services/payment_notification_service.dart';
 import 'package:provider/provider.dart';
 
 class PaymentVerificationScreen extends StatefulWidget {
@@ -41,6 +40,7 @@ class _PaymentVerificationScreenState extends State<PaymentVerificationScreen> {
     } catch (_) {}
 
     final method = provider.selectedMethod ?? PaymentMethod.qris;
+    final methodKey = method == PaymentMethod.cash ? 'cash' : 'qris';
     final methodLabel = method == PaymentMethod.cash ? 'Cash' : 'QRIS';
 
     setState(() {
@@ -48,39 +48,56 @@ class _PaymentVerificationScreenState extends State<PaymentVerificationScreen> {
       _errorMessage = null;
     });
     try {
-      await provider.verifyAndRecordPayment();
+      final saved = await provider.verifyAndRecordPayment();
 
-      if (notifProvider != null) {
-        final notif = notifProvider.addPaymentSuccess(
+      final notif = notifProvider?.addPaymentStatus(
+        orderId: widget.order.id,
+        formattedAmount: widget.order.formattedTotalCost,
+        methodLabel: methodLabel,
+        status: 'verified',
+      );
+      if (mounted) {
+        await notificationService.notifyPaymentStatusAutomatically(
+          context: context,
           orderId: widget.order.id,
+          method: methodKey,
+          amount: widget.order.totalCost,
           formattedAmount: widget.order.formattedTotalCost,
-          methodLabel: methodLabel,
-        );
-        if (mounted) {
-          notificationService.showLocalNotificationBanner(
-            context: context,
-            title: notif.title,
-            body: notif.body,
-            type: 'orderCompleted',
-            orderId: widget.order.id,
-            openNotificationsOnTap: true,
-          );
-        }
-      }
-
-      final notificationShown = await PaymentNotificationService.instance
-          .showPaymentConfirmed(widget.order);
-      if (!notificationShown && mounted && notifProvider == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Pembayaran berhasil, tetapi notifikasi perangkat tidak aktif.',
-            ),
-          ),
+          status: 'verified',
+          paymentCode: saved.paymentCode,
+          service: widget.order.type,
+          pickup: widget.order.pickup,
+          destination: widget.order.destination,
+          driverName: widget.order.driverName,
+          title: notif?.title,
+          body: notif?.body,
+          enableRemoteFcmTrigger: provider.enableApi,
         );
       }
       _openSuccess();
     } on Object catch (error) {
+      if (!mounted) return;
+      final notif = notifProvider?.addPaymentStatus(
+        orderId: widget.order.id,
+        formattedAmount: widget.order.formattedTotalCost,
+        methodLabel: methodLabel,
+        status: 'failed',
+      );
+      await notificationService.notifyPaymentStatusAutomatically(
+        context: context,
+        orderId: widget.order.id,
+        method: methodKey,
+        amount: widget.order.totalCost,
+        formattedAmount: widget.order.formattedTotalCost,
+        status: 'failed',
+        service: widget.order.type,
+        pickup: widget.order.pickup,
+        destination: widget.order.destination,
+        driverName: widget.order.driverName,
+        title: notif?.title,
+        body: notif?.body,
+        enableRemoteFcmTrigger: provider.enableApi,
+      );
       if (!mounted) return;
       setState(
         () => _errorMessage = error.toString().replaceFirst('Bad state: ', ''),

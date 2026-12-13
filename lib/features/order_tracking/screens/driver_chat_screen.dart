@@ -40,6 +40,84 @@ class DriverChatMessage {
   final String timeLabel;
 }
 
+class DriverChatThread {
+  DriverChatThread({
+    required this.key,
+    required this.info,
+    required this.messages,
+    DateTime? updatedAt,
+  }) : updatedAt = updatedAt ?? DateTime.now();
+
+  final String key;
+  DriverChatArgs info;
+  final List<DriverChatMessage> messages;
+  DateTime updatedAt;
+
+  DriverChatMessage? get lastMessage =>
+      messages.isEmpty ? null : messages.last;
+}
+
+class DriverChatStore extends ChangeNotifier {
+  DriverChatStore._();
+
+  static final DriverChatStore instance = DriverChatStore._();
+
+  final Map<String, DriverChatThread> _threads = {};
+
+  static String keyFor(String orderId, String driverName) =>
+      '${orderId.trim()}|${driverName.trim()}';
+
+  List<DriverChatThread> get threads {
+    final list = _threads.values.toList()
+      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    return list;
+  }
+
+  DriverChatThread? findByOrderId(String orderId) {
+    final cleaned = orderId.trim().toLowerCase();
+    if (cleaned.isEmpty) return null;
+    for (final thread in threads) {
+      if (thread.info.orderId.trim().toLowerCase() == cleaned) {
+        return thread;
+      }
+    }
+    return null;
+  }
+
+  DriverChatThread ensureThread(
+    DriverChatArgs info,
+    List<DriverChatMessage> Function() initialBuilder,
+  ) {
+    final key = keyFor(info.orderId, info.driverName);
+    final existing = _threads[key];
+    if (existing != null) {
+      existing.info = info;
+      return existing;
+    }
+    final created = DriverChatThread(
+      key: key,
+      info: info,
+      messages: initialBuilder(),
+      updatedAt: DateTime.now(),
+    );
+    _threads[key] = created;
+    return created;
+  }
+
+  void appendMessage(String key, DriverChatMessage message) {
+    final thread = _threads[key];
+    if (thread == null) return;
+    thread.messages.add(message);
+    thread.updatedAt = DateTime.now();
+    notifyListeners();
+  }
+
+  void clear() {
+    _threads.clear();
+    notifyListeners();
+  }
+}
+
 class DriverChatScreen extends StatefulWidget {
   const DriverChatScreen({
     super.key,
@@ -50,10 +128,8 @@ class DriverChatScreen extends StatefulWidget {
 
   final DriverChatArgs? args;
 
-  static final Map<String, List<DriverChatMessage>> _chatHistoryByOrder = {};
-
   @visibleForTesting
-  static void clearHistoryForTest() => _chatHistoryByOrder.clear();
+  static void clearHistoryForTest() => DriverChatStore.instance.clear();
 
   @override
   State<DriverChatScreen> createState() => _DriverChatScreenState();
@@ -70,6 +146,7 @@ class _DriverChatScreenState extends State<DriverChatScreen> {
   final TextEditingController _textController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   late final DriverChatArgs _info;
+  late final DriverChatThread _thread;
   late final List<DriverChatMessage> _messages;
   Timer? _replyTimer;
   bool _driverTyping = false;
@@ -82,10 +159,11 @@ class _DriverChatScreenState extends State<DriverChatScreen> {
           orderId: '#KM-02418',
           driverName: 'Budi',
         );
-    _messages = DriverChatScreen._chatHistoryByOrder.putIfAbsent(
-      '${_info.orderId}|${_info.driverName}',
+    _thread = DriverChatStore.instance.ensureThread(
+      _info,
       _createInitialMessages,
     );
+    _messages = _thread.messages;
     WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom(jump: true));
   }
 
@@ -164,7 +242,8 @@ class _DriverChatScreenState extends State<DriverChatScreen> {
     }
 
     setState(() {
-      _messages.add(
+      DriverChatStore.instance.appendMessage(
+        _thread.key,
         DriverChatMessage(
           id: 'u-${DateTime.now().microsecondsSinceEpoch}',
           text: raw,
@@ -181,7 +260,8 @@ class _DriverChatScreenState extends State<DriverChatScreen> {
       if (!mounted) return;
       setState(() {
         _driverTyping = false;
-        _messages.add(
+        DriverChatStore.instance.appendMessage(
+          _thread.key,
           DriverChatMessage(
             id: 'd-${DateTime.now().microsecondsSinceEpoch}',
             text: _buildAutoReply(raw),

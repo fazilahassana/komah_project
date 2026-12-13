@@ -68,6 +68,10 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
       );
       return;
     }
+    if (index == 2) {
+      Navigator.pushReplacementNamed(context, AppRoutes.chatList);
+      return;
+    }
     if (index == 3) {
       Navigator.pushReplacementNamed(context, AppRoutes.profile);
       return;

@@ -15,6 +15,7 @@ import 'package:komah_project/features/favorite_address/widgets/step_progress_ba
 import 'package:komah_project/features/order_tracking/providers/notification_provider.dart';
 import 'package:komah_project/main.dart';
 import 'package:komah_project/models/order.dart';
+import 'package:komah_project/services/order_notification_service.dart';
 import 'package:provider/provider.dart';
 
 /// Layar 14c - Konfirmasi driver (dan state "Memproses...").
@@ -42,6 +43,7 @@ class _DriverConfirmationScreenState extends State<DriverConfirmationScreen> {
     try {
       // Status pesanan berubah ke "Driver Ditemukan" (FR-04).
       final updated = await provider.assignDriver(widget.order, widget.driver);
+      OrderNotificationService.instance.recordExternalOrderUpdate(updated);
       if (!mounted) return;
       final orderKey = '${updated.id ?? updated.orderNumber ?? '#KM-02418'}';
       final orderNumber = updated.orderNumber ?? '#KM-${updated.id ?? 0}';

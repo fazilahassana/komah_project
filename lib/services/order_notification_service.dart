@@ -209,6 +209,15 @@ class OrderNotificationService {
     }
   }
 
+  /// Sinkronkan status pesanan yang baru diperbarui Modul 3 agar poller Modul 1
+  /// tidak memunculkan popup duplikat.
+  void recordExternalOrderUpdate(Order order) {
+    _recordSnapshot(order);
+    if (order.id != null) {
+      markEventIfFresh('${order.id}:status_changed:${_apiStatusName(order.progress)}');
+    }
+  }
+
   /// 1. Event PRD Modul 1: Pesanan Berhasil Dibuat (FR-01).
   Future<void> notifyOrderCreated(Order order) async {
     _recordSnapshot(order);

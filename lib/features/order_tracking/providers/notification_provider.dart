@@ -29,6 +29,8 @@ class NotificationProvider extends ChangeNotifier {
   DateTime? _lastFareAt;
   String? _lastDriverFoundSignature;
   DateTime? _lastDriverFoundAt;
+  String? _lastPaymentSignature;
+  DateTime? _lastPaymentAt;
 
   List<AppNotification> get items => List<AppNotification>.unmodifiable(_items);
   bool get isEmpty => _items.isEmpty;
@@ -76,7 +78,9 @@ class NotificationProvider extends ChangeNotifier {
             ? 'modul_2'
             : parsedType == NotificationType.driverFound
                 ? 'modul_3'
-                : 'modul_1');
+                : parsedType == NotificationType.paymentStatus
+                    ? 'modul_4'
+                    : 'modul_1');
     final created = AppNotification(
       id: id,
       title: title,
@@ -337,29 +341,76 @@ class NotificationProvider extends ChangeNotifier {
         typeRaw: typeRaw,
       );
 
-  AppNotification addPaymentSuccess({
+  AppNotification addPaymentStatus({
     required String orderId,
     required String formattedAmount,
     required String methodLabel,
+    String status = 'verified',
   }) {
+    final normalizedStatus = status.trim().toLowerCase();
     final now = DateTime.now();
+    final signature = '$orderId|$normalizedStatus|$methodLabel';
+    if (_lastPaymentSignature == signature &&
+        _lastPaymentAt != null &&
+        now.difference(_lastPaymentAt!).inSeconds < 5 &&
+        _items.isNotEmpty) {
+      return _items.first;
+    }
+    _lastPaymentSignature = signature;
+    _lastPaymentAt = now;
+
     final hh = now.hour.toString().padLeft(2, '0');
     final mm = now.minute.toString().padLeft(2, '0');
+
+    String title = 'Pembayaran Berhasil!';
+    String body =
+        'Pembayaran $methodLabel pesanan $orderId sebesar $formattedAmount telah dikonfirmasi (Lunas).';
+    String typeRaw = 'payment_verified';
+
+    if (normalizedStatus == 'verifying') {
+      title = 'Pembayaran Sedang Diverifikasi';
+      body =
+          'Pembayaran $methodLabel pesanan $orderId sebesar $formattedAmount sedang diverifikasi.';
+      typeRaw = 'payment_verifying';
+    } else if (normalizedStatus == 'pending') {
+      title = 'Menunggu Pembayaran';
+      body =
+          'Selesaikan pembayaran $methodLabel pesanan $orderId sebesar $formattedAmount.';
+      typeRaw = 'payment_pending';
+    } else if (normalizedStatus == 'failed') {
+      title = 'Verifikasi Pembayaran Tertunda';
+      body =
+          'Pembayaran $methodLabel pesanan $orderId sebesar $formattedAmount belum dapat diverifikasi. Silakan coba lagi.';
+      typeRaw = 'payment_failed';
+    }
+
     final created = AppNotification(
-      id: 'payment-${now.microsecondsSinceEpoch}',
-      title: 'Pembayaran berhasil',
-      body: 'Pesanan $orderId sebesar $formattedAmount dibayar via $methodLabel.',
+      id: 'payment-$orderId-$normalizedStatus-${now.microsecondsSinceEpoch}',
+      title: title,
+      body: body,
       timeLabel: '$hh.$mm',
-      type: NotificationType.orderCompleted,
+      type: NotificationType.paymentStatus,
       orderId: orderId,
-      sourceModule: 'modul_payment',
+      sourceModule: 'modul_4',
       isRead: false,
     );
     _items.insert(0, created);
     notifyListeners();
     if (enableApi) {
-      unawaited(_saveIncomingRemote(created, 'orderCompleted'));
+      unawaited(_saveIncomingRemote(created, typeRaw));
     }
     return created;
   }
+
+  AppNotification addPaymentSuccess({
+    required String orderId,
+    required String formattedAmount,
+    required String methodLabel,
+  }) =>
+      addPaymentStatus(
+        orderId: orderId,
+        formattedAmount: formattedAmount,
+        methodLabel: methodLabel,
+        status: 'verified',
+      );
 }

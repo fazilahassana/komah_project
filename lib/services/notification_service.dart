@@ -31,7 +31,13 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
           (type == 'fareEstimateChanged' ? '' : '#KM-02418');
   final sourceModule =
       (message.data['modul_asal'] ?? message.data['sourceModule']) as String? ??
-          (type == 'fareEstimateChanged' ? 'modul_2' : 'modul_1');
+          (type == 'fareEstimateChanged'
+              ? 'modul_2'
+              : (type.startsWith('payment') || type.startsWith('pembayaran'))
+                  ? 'modul_4'
+                  : (type == 'driver_found' || type == 'driverFound')
+                      ? 'modul_3'
+                      : 'modul_1');
   final id = (message.data['notifId'] as String?) ??
       message.messageId ??
       'fcm-${DateTime.now().millisecondsSinceEpoch}';
@@ -68,6 +74,7 @@ class NotificationService {
   static const String fareUpdatesTopic = 'komah_fare_updates';
   static const String driverFoundTopic = 'komah_driver_found';
   static const String orderUpdatesTopic = 'komah_order_updates';
+  static const String paymentUpdatesTopic = 'komah_payment_updates';
   static const MethodChannel _soundChannel = MethodChannel(
     'com.example.komah_project/notification_sound',
   );
@@ -95,6 +102,8 @@ class NotificationService {
   String? _lastDriverFoundSignature;
   DateTime? _lastDriverFoundAt;
   final Set<String> _receivedFcmIds = <String>{};
+  String? _lastPaymentSignature;
+  DateTime? _lastPaymentAt;
 
   bool get hasPendingInitialMessage =>
       _pendingInitialMessage != null || _pendingNativeTapPayload != null;
@@ -137,6 +146,7 @@ class NotificationService {
       fareUpdatesTopic,
       driverFoundTopic,
       orderUpdatesTopic,
+      paymentUpdatesTopic,
     ]) {
       try {
         await _messaging.subscribeToTopic(topic);
@@ -228,7 +238,25 @@ class NotificationService {
           now.difference(_lastDriverFoundAt!).inSeconds < 5) {
         return;
       }
-      _showInAppBanner(message);
+      _lastDriverFoundSignature = sig;
+      _lastDriverFoundAt = now;
+      await _showNativeSystemNotification(message);
+      return;
+    }
+    if (_isPaymentType(type)) {
+      final orderId =
+          (message.data['orderId'] ?? message.data['itemId'] ?? '').toString();
+      final payStatus = (message.data['paymentStatus'] ?? type ?? '').toString();
+      final method = (message.data['method'] ?? '').toString();
+      final sig = '$orderId|$payStatus|$method';
+      final now = DateTime.now();
+      if (_lastPaymentSignature == sig &&
+          _lastPaymentAt != null &&
+          now.difference(_lastPaymentAt!).inSeconds < 5) {
+        return;
+      }
+      _lastPaymentSignature = sig;
+      _lastPaymentAt = now;
       await _showNativeSystemNotification(message);
       return;
     }
@@ -262,6 +290,7 @@ class NotificationService {
         'Notifikasi baru KOMAH';
     final body =
         message.notification?.body ?? (message.data['body'] as String?) ?? '';
+    final type = message.data['type']?.toString();
     final data = <String, dynamic>{
       ...message.data,
       'title': title,
@@ -275,7 +304,9 @@ class NotificationService {
       });
     } catch (_) {
       unawaited(_playNotificationSound());
-      _showInAppBanner(message);
+      if (!_isDriverFoundType(type) && !_isPaymentType(type)) {
+        _showInAppBanner(message);
+      }
     }
   }
 
@@ -368,15 +399,8 @@ class NotificationService {
       if (destination.isNotEmpty) 'destination': destination,
     };
 
-    showLocalNotificationBanner(
-      context: context,
-      title: resolvedTitle,
-      body: resolvedBody,
-      type: 'driver_found',
-      orderId: orderId,
-      data: payload,
-    );
-
+    // Hanya tampilkan popup notifikasi sistem Android / Firebase (tanpa banner UI
+    // tambahan di dalam aplikasi KOMah) persis seperti Modul 5 (ulasan & komplain).
     unawaited(
       showLocalSystemNotification(
         title: resolvedTitle,
@@ -424,6 +448,141 @@ class NotificationService {
               'etaText': etaText,
               'pickup': pickup,
               'destination': destination,
+            }),
+          )
+          .timeout(const Duration(seconds: 4));
+    } catch (_) {
+    }
+  }
+
+  /// Menampilkan notifikasi Status Pembayaran (Modul 4) secara otomatis melalui
+  /// popup heads-up sistem Android / Firebase bersuara + pemicu endpoint FCM backend
+  /// (tanpa banner UI tambahan di dalam layar aplikasi KOMah).
+  Future<void> notifyPaymentStatusAutomatically({
+    BuildContext? context,
+    required String orderId,
+    required String method,
+    required int amount,
+    required String formattedAmount,
+    String status = 'verified',
+    String paymentCode = '',
+    String service = 'Antar Orang',
+    String pickup = '',
+    String destination = '',
+    String? driverName,
+    String? title,
+    String? body,
+    bool enableRemoteFcmTrigger = true,
+  }) async {
+    final normalizedMethod =
+        method.trim().toLowerCase() == 'cash' ? 'cash' : 'qris';
+    final methodLabel = normalizedMethod == 'cash' ? 'Cash' : 'QRIS';
+    final normalizedStatus = status.trim().toLowerCase();
+
+    String type = 'payment_verified';
+    String defaultTitle = 'Pembayaran Berhasil!';
+    String defaultBody =
+        'Pembayaran $methodLabel pesanan $orderId sebesar $formattedAmount telah dikonfirmasi (Lunas).';
+
+    if (normalizedStatus == 'verifying') {
+      type = 'payment_verifying';
+      defaultTitle = 'Pembayaran Sedang Diverifikasi';
+      defaultBody =
+          'Pembayaran $methodLabel pesanan $orderId sebesar $formattedAmount sedang diverifikasi.';
+    } else if (normalizedStatus == 'pending') {
+      type = 'payment_pending';
+      defaultTitle = 'Menunggu Pembayaran';
+      defaultBody =
+          'Selesaikan pembayaran $methodLabel pesanan $orderId sebesar $formattedAmount.';
+    } else if (normalizedStatus == 'failed') {
+      type = 'payment_failed';
+      defaultTitle = 'Verifikasi Pembayaran Tertunda';
+      defaultBody =
+          'Pembayaran $methodLabel pesanan $orderId sebesar $formattedAmount belum dapat diverifikasi. Silakan coba lagi.';
+    }
+
+    final now = DateTime.now();
+    final sig = '$orderId|$type|$normalizedMethod';
+    if (_lastPaymentSignature == sig &&
+        _lastPaymentAt != null &&
+        now.difference(_lastPaymentAt!).inSeconds < 3) {
+      return;
+    }
+    _lastPaymentSignature = sig;
+    _lastPaymentAt = now;
+
+    final resolvedTitle = title ?? defaultTitle;
+    final resolvedBody = body ?? defaultBody;
+    final payload = <String, dynamic>{
+      'type': type,
+      'paymentStatus': normalizedStatus,
+      'modul_asal': 'modul_4',
+      'orderId': orderId,
+      'method': normalizedMethod,
+      'amount': '$amount',
+      'formattedAmount': formattedAmount,
+      'service': service,
+      if (paymentCode.isNotEmpty) 'paymentCode': paymentCode,
+      if (pickup.isNotEmpty) 'pickup': pickup,
+      if (destination.isNotEmpty) 'destination': destination,
+      if (driverName != null && driverName.isNotEmpty) 'driverName': driverName,
+    };
+
+    unawaited(
+      showLocalSystemNotification(
+        title: resolvedTitle,
+        body: resolvedBody,
+        data: payload,
+      ),
+    );
+
+    if (enableRemoteFcmTrigger) {
+      unawaited(
+        _triggerBackendPaymentStatusFcm(
+          orderId: orderId,
+          paymentCode: paymentCode,
+          method: normalizedMethod,
+          amount: amount,
+          formattedAmount: formattedAmount,
+          status: normalizedStatus,
+          service: service,
+          pickup: pickup,
+          destination: destination,
+          driverName: driverName,
+        ),
+      );
+    }
+  }
+
+  Future<void> _triggerBackendPaymentStatusFcm({
+    required String orderId,
+    required String paymentCode,
+    required String method,
+    required int amount,
+    required String formattedAmount,
+    required String status,
+    required String service,
+    required String pickup,
+    required String destination,
+    String? driverName,
+  }) async {
+    try {
+      final uri = Uri.parse('${ApiConfig.baseUrl}/fcm/payment-status');
+      await http
+          .post(
+            uri,
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'orderId': orderId,
+              'paymentCode': paymentCode,
+              'method': method,
+              'amount': amount,
+              'formattedAmount': formattedAmount,
+              'status': status,
+              'service': service,
+              'pickup': pickup,
+              'destination': destination,
+              'driverName': driverName ?? '',
             }),
           )
           .timeout(const Duration(seconds: 4));
@@ -511,6 +670,25 @@ class NotificationService {
         type == 'driver_ditemukan';
   }
 
+  bool _isPaymentType(String? type) {
+    return type == 'paymentStatus' ||
+        type == 'payment_status' ||
+        type == 'paymentStatusChanged' ||
+        type == 'payment_status_changed' ||
+        type == 'paymentVerified' ||
+        type == 'payment_verified' ||
+        type == 'paymentSuccess' ||
+        type == 'payment_success' ||
+        type == 'paymentVerifying' ||
+        type == 'payment_verifying' ||
+        type == 'paymentPending' ||
+        type == 'payment_pending' ||
+        type == 'paymentFailed' ||
+        type == 'payment_failed' ||
+        type == 'pembayaran' ||
+        type == 'pembayaran_berhasil';
+  }
+
   bool _isFareChangeType(String? type) {
     return type == 'fareEstimateChanged' ||
         type == 'fare_estimate_changed' ||
@@ -538,7 +716,9 @@ class NotificationService {
           ? Icons.price_change_outlined
           : _isDriverFoundType(type)
               ? Icons.two_wheeler_rounded
-              : Icons.notifications_active_outlined,
+              : _isPaymentType(type)
+                  ? Icons.payments_outlined
+                  : Icons.notifications_active_outlined,
       onTapAction: () => _handleMessageTap(message),
     );
   }
@@ -570,7 +750,9 @@ class NotificationService {
           ? Icons.price_change_outlined
           : _isDriverFoundType(type)
               ? Icons.two_wheeler_rounded
-              : Icons.notifications_active_outlined,
+              : _isPaymentType(type)
+                  ? Icons.payments_outlined
+                  : Icons.notifications_active_outlined,
       onTapAction: () {
         if (openNotificationsOnTap) {
           navigatorKey.currentState?.pushNamed(AppRoutes.notifications);
@@ -810,6 +992,53 @@ class NotificationService {
       case 'driver_ditemukan':
         nav.pushNamed(
           AppRoutes.driverFound,
+          arguments: <String, dynamic>{
+            if (data != null) ...data,
+            if (orderId != null && orderId.trim().isNotEmpty)
+              'orderId': orderId.trim(),
+          },
+        );
+      case 'paymentPending':
+      case 'payment_pending':
+      case 'paymentFailed':
+      case 'payment_failed':
+        nav.pushNamed(
+          AppRoutes.paymentMethod,
+          arguments: <String, dynamic>{
+            if (data != null) ...data,
+            if (orderId != null && orderId.trim().isNotEmpty)
+              'orderId': orderId.trim(),
+          },
+        );
+      case 'paymentVerifying':
+      case 'payment_verifying':
+        nav.pushNamed(
+          AppRoutes.paymentVerification,
+          arguments: <String, dynamic>{
+            if (data != null) ...data,
+            if (orderId != null && orderId.trim().isNotEmpty)
+              'orderId': orderId.trim(),
+          },
+        );
+      case 'paymentStatus':
+      case 'payment_status':
+      case 'paymentStatusChanged':
+      case 'payment_status_changed':
+      case 'paymentVerified':
+      case 'payment_verified':
+      case 'paymentSuccess':
+      case 'payment_success':
+      case 'pembayaran':
+      case 'pembayaran_berhasil':
+        final rawPayStatus =
+            data?['paymentStatus']?.toString().trim().toLowerCase();
+        final targetRoute = (rawPayStatus == 'pending' || rawPayStatus == 'failed')
+            ? AppRoutes.paymentMethod
+            : (rawPayStatus == 'verifying')
+                ? AppRoutes.paymentVerification
+                : AppRoutes.paymentSuccess;
+        nav.pushNamed(
+          targetRoute,
           arguments: <String, dynamic>{
             if (data != null) ...data,
             if (orderId != null && orderId.trim().isNotEmpty)

@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../features/payment/models/payment_data.dart';
+import '../routes/app_routes.dart';
 
 class PaymentNotificationService {
   PaymentNotificationService._();
@@ -9,17 +11,26 @@ class PaymentNotificationService {
   static final PaymentNotificationService instance =
       PaymentNotificationService._();
 
+  static const String _channelId = 'komah_m4_payment_popup_v1';
+
   static const _channel = AndroidNotificationChannel(
-    'komah_payment_status',
-    'Status Pembayaran',
-    description: 'Pemberitahuan status pembayaran KOMah.',
-    importance: Importance.high,
+    _channelId,
+    'Popup Status Pembayaran KOMah',
+    description: 'Pemberitahuan popup bersuara status pembayaran KOMah.',
+    importance: Importance.max,
+    playSound: true,
+    enableVibration: true,
   );
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
   bool _initialized = false;
   bool _permissionGranted = false;
+  GlobalKey<NavigatorState>? _navigatorKey;
+
+  void attach({required GlobalKey<NavigatorState> navigatorKey}) {
+    _navigatorKey = navigatorKey;
+  }
 
   bool get _isSupportedPlatform =>
       kIsWeb ||
@@ -32,13 +43,16 @@ class PaymentNotificationService {
     try {
       final initialized = await _plugin.initialize(
         settings: const InitializationSettings(
-          android: AndroidInitializationSettings('ic_launcher'),
+          android: AndroidInitializationSettings('@mipmap/ic_launcher'),
           iOS: DarwinInitializationSettings(
             requestAlertPermission: false,
             requestBadgePermission: false,
             requestSoundPermission: false,
           ),
         ),
+        onDidReceiveNotificationResponse: (details) {
+          _handlePayloadTap(details.payload ?? '');
+        },
       );
       if (initialized != true) {
         debugPrint('Inisialisasi notifikasi pembayaran tidak tersedia.');
@@ -100,22 +114,51 @@ class PaymentNotificationService {
     }
   }
 
-  Future<bool> showPaymentConfirmed(PaymentOrder order) async {
+  void _handlePayloadTap(String payload) {
+    final nav = _navigatorKey?.currentState;
+    if (nav == null || !payload.startsWith('payment:')) return;
+    final parts = payload.split(':');
+    final status = parts.length > 1 ? parts[1].trim() : 'verified';
+    final orderId = parts.length > 2 ? parts.sublist(2).join(':').trim() : '';
+    final route = (status == 'pending' || status == 'failed')
+        ? AppRoutes.paymentMethod
+        : status == 'verifying'
+            ? AppRoutes.paymentVerification
+            : AppRoutes.paymentSuccess;
+    nav.pushNamed(
+      route,
+      arguments: <String, dynamic>{
+        if (orderId.isNotEmpty) 'orderId': orderId,
+        'paymentStatus': status,
+      },
+    );
+  }
+
+  Future<bool> showPaymentConfirmed(
+    PaymentOrder order, {
+    String methodLabel = 'QRIS',
+  }) async {
+    if (!_initialized) await initialize();
     if (!_initialized || !_permissionGranted) return false;
 
     try {
       await _plugin.show(
         id: order.id.hashCode & 0x7fffffff,
-        title: 'Pembayaran berhasil (demo)',
+        title: 'Pembayaran Berhasil!',
         body:
-            'Pesanan ${order.id} sebesar ${order.formattedTotalCost} telah dikonfirmasi.',
+            'Pembayaran $methodLabel pesanan ${order.id} sebesar ${order.formattedTotalCost} telah dikonfirmasi (Lunas).',
+        payload: 'payment:verified:${order.id}',
         notificationDetails: const NotificationDetails(
           android: AndroidNotificationDetails(
-            'komah_payment_status',
-            'Status Pembayaran',
-            channelDescription: 'Pemberitahuan status pembayaran KOMah.',
-            importance: Importance.high,
-            priority: Priority.high,
+            _channelId,
+            'Popup Status Pembayaran KOMah',
+            channelDescription:
+                'Pemberitahuan popup bersuara status pembayaran KOMah.',
+            importance: Importance.max,
+            priority: Priority.max,
+            playSound: true,
+            enableVibration: true,
+            visibility: NotificationVisibility.public,
           ),
           iOS: DarwinNotificationDetails(
             presentAlert: true,

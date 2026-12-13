@@ -6,6 +6,7 @@ enum NotificationType {
   orderCompleted,
   orderCreated,
   fareEstimateChanged,
+  paymentStatus,
 }
 
 class AppNotification {
@@ -39,7 +40,9 @@ class AppNotification {
             ? 'modul_2'
             : parsedType == NotificationType.driverFound
                 ? 'modul_3'
-                : 'modul_1');
+                : parsedType == NotificationType.paymentStatus
+                    ? 'modul_4'
+                    : 'modul_1');
     return AppNotification(
       id: (json['id'] as String?) ?? '',
       title: (json['title'] as String?) ?? '',
@@ -83,6 +86,23 @@ class AppNotification {
       case 'fare_changed':
       case 'tarif_berubah':
         return NotificationType.fareEstimateChanged;
+      case 'paymentStatus':
+      case 'payment_status':
+      case 'paymentStatusChanged':
+      case 'payment_status_changed':
+      case 'paymentVerified':
+      case 'payment_verified':
+      case 'paymentSuccess':
+      case 'payment_success':
+      case 'paymentVerifying':
+      case 'payment_verifying':
+      case 'paymentPending':
+      case 'payment_pending':
+      case 'paymentFailed':
+      case 'payment_failed':
+      case 'pembayaran':
+      case 'pembayaran_berhasil':
+        return NotificationType.paymentStatus;
       case 'driverHeadingToPickup':
       case 'driverOnTheWay':
       default:

@@ -49,6 +49,8 @@ class PaymentOrder {
     required this.destination,
     required this.totalCost,
     this.driverName,
+    this.paymentMethod,
+    this.paymentCode,
   });
 
   final String id;
@@ -58,6 +60,8 @@ class PaymentOrder {
   final String destination;
   final int totalCost;
   final String? driverName;
+  final String? paymentMethod;
+  final String? paymentCode;
 
   factory PaymentOrder.fromArgument(Object? argument) {
     if (argument is PaymentOrder) return argument;
@@ -82,10 +86,103 @@ class PaymentOrder {
         totalCost: argument.total,
       );
     }
+    if (argument is Map) {
+      return PaymentOrder.fromNotificationPayload(argument);
+    }
+    if (argument is String && argument.trim().isNotEmpty) {
+      return PaymentOrder.fromNotificationPayload({'orderId': argument.trim()});
+    }
     throw ArgumentError.value(
       argument,
       'argument',
       'Data pesanan tidak valid.',
+    );
+  }
+
+  factory PaymentOrder.fromNotificationPayload(
+    Object? raw, {
+    Iterable<app_order.Order>? knownOrders,
+  }) {
+    String? orderId;
+    String? service;
+    String? pickup;
+    String? destination;
+    String? driverName;
+    String? method;
+    String? paymentCode;
+    String? bodyText;
+    int? amount;
+
+    if (raw is PaymentOrder) return raw;
+    if (raw is Map) {
+      orderId =
+          (raw['orderId'] ?? raw['order_id'] ?? raw['itemId'])?.toString().trim();
+      service = (raw['service'] ?? raw['orderType'])?.toString().trim();
+      pickup = raw['pickup']?.toString().trim();
+      destination = raw['destination']?.toString().trim();
+      driverName = (raw['driverName'] ?? raw['driver_name'])?.toString().trim();
+      method = (raw['method'] ?? raw['paymentMethod'])?.toString().trim();
+      paymentCode = (raw['paymentCode'] ?? raw['payment_code'])?.toString().trim();
+      bodyText = raw['body']?.toString();
+      final rawAmount = raw['amount'] ?? raw['totalCost'];
+      if (rawAmount is num) {
+        amount = rawAmount.toInt();
+      } else if (rawAmount != null) {
+        final digitsOnly = rawAmount.toString().replaceAll(RegExp(r'[^0-9]'), '');
+        amount = int.tryParse(digitsOnly);
+      }
+    } else if (raw is String && raw.trim().isNotEmpty) {
+      orderId = raw.trim();
+    }
+
+    if ((method == null || method.isEmpty) && bodyText != null) {
+      final lower = bodyText.toLowerCase();
+      if (lower.contains('cash') || lower.contains('tunai')) {
+        method = 'cash';
+      } else if (lower.contains('qris')) {
+        method = 'qris';
+      }
+    }
+
+    if (amount == null && bodyText != null) {
+      final rpMatch = RegExp(r'Rp\s*([0-9.]+)').firstMatch(bodyText);
+      if (rpMatch != null) {
+        amount = int.tryParse(rpMatch.group(1)!.replaceAll('.', ''));
+      }
+    }
+
+    app_order.Order? matched;
+    if (knownOrders != null) {
+      for (final o in knownOrders) {
+        if (orderId != null &&
+            orderId.isNotEmpty &&
+            ('${o.id}' == orderId || o.orderNumber == orderId)) {
+          matched = o;
+          break;
+        }
+      }
+      matched ??= knownOrders.isNotEmpty ? knownOrders.first : null;
+    }
+
+    return PaymentOrder(
+      id: (orderId != null && orderId.isNotEmpty)
+          ? orderId
+          : (matched?.orderNumber ?? '#KM-02418'),
+      type: (service != null && service.isNotEmpty)
+          ? service
+          : (matched?.service ?? 'Antar Orang'),
+      date: matched?.createdAt ?? DateTime.now(),
+      pickup: (pickup != null && pickup.isNotEmpty)
+          ? pickup
+          : (matched?.pickup ?? 'Fakultas Teknologi Informasi'),
+      destination: (destination != null && destination.isNotEmpty)
+          ? destination
+          : (matched?.destination ?? 'Gerbang Utama UNAND'),
+      totalCost: (amount != null && amount > 0) ? amount : (matched?.total ?? 8000),
+      driverName: (driverName != null && driverName.isNotEmpty) ? driverName : null,
+      paymentMethod: (method != null && method.isNotEmpty) ? method : null,
+      paymentCode:
+          (paymentCode != null && paymentCode.isNotEmpty) ? paymentCode : null,
     );
   }
 

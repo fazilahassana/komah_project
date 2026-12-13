@@ -176,18 +176,7 @@ class _FavoriteAddressListScreenState extends State<FavoriteAddressListScreen> {
               Navigator.pushReplacementNamed(context, AppRoutes.profile);
             }
           } else if (index == 2) {
-            ScaffoldMessenger.of(context)
-              ..clearSnackBars()
-              ..showSnackBar(
-                SnackBar(
-                  content: Text(
-                    'Fitur ini dikerjakan modul lain.',
-                    style: AppTextStyles.buttonPrimary,
-                  ),
-                  backgroundColor: AppColors.textTitle,
-                  behavior: SnackBarBehavior.floating,
-                ),
-              );
+            Navigator.pushReplacementNamed(context, AppRoutes.chatList);
           }
         },
       ),

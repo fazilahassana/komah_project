@@ -7,6 +7,7 @@ const {
 const str = (v) => (typeof v === 'string' ? v.trim() : '');
 const FARE_UPDATES_TOPIC = 'komah_fare_updates';
 const DRIVER_FOUND_TOPIC = 'komah_driver_found';
+const PAYMENT_UPDATES_TOPIC = 'komah_payment_updates';
 
 function toTrackingOrderJson(r) {
   return {
@@ -282,6 +283,85 @@ function registerOrderTrackingRoutes(app, getPool, wrap) {
       ready: isFcmReady(),
       topic: FARE_UPDATES_TOPIC,
       driverFoundTopic: DRIVER_FOUND_TOPIC,
+      paymentUpdatesTopic: PAYMENT_UPDATES_TOPIC,
+    });
+  }));
+
+  app.post('/fcm/payment-status', wrap(async (req, res) => {
+    const orderId = str(req.body.orderId) || '#KM-02418';
+    const paymentCode = str(req.body.paymentCode) || '';
+    const methodRaw = str(req.body.method).toLowerCase() === 'cash' ? 'cash' : 'qris';
+    const methodLabel = methodRaw === 'cash' ? 'Cash' : 'QRIS';
+    const amountNum = Number(req.body.amount);
+    const amount = Number.isFinite(amountNum) && amountNum > 0 ? Math.round(amountNum) : 8000;
+    const formattedAmount = str(req.body.formattedAmount) || formatRupiah(amount);
+    const statusRaw = str(req.body.status).toLowerCase() || 'verified';
+    const service = str(req.body.service) || 'Antar Orang';
+    const pickup = str(req.body.pickup);
+    const destination = str(req.body.destination);
+    const driverName = str(req.body.driverName);
+
+    let type = 'payment_verified';
+    let title = 'Pembayaran Berhasil!';
+    let body = `Pembayaran ${methodLabel} pesanan ${orderId} sebesar ${formattedAmount} telah dikonfirmasi (Lunas).`;
+
+    if (statusRaw === 'verifying') {
+      type = 'payment_verifying';
+      title = 'Pembayaran Sedang Diverifikasi';
+      body = `Pembayaran ${methodLabel} pesanan ${orderId} sebesar ${formattedAmount} sedang diverifikasi.`;
+    } else if (statusRaw === 'pending') {
+      type = 'payment_pending';
+      title = 'Menunggu Pembayaran';
+      body = `Selesaikan pembayaran ${methodLabel} pesanan ${orderId} sebesar ${formattedAmount}.`;
+    } else if (statusRaw === 'failed') {
+      type = 'payment_failed';
+      title = 'Verifikasi Pembayaran Tertunda';
+      body = `Pembayaran ${methodLabel} pesanan ${orderId} sebesar ${formattedAmount} belum dapat diverifikasi. Silakan coba lagi.`;
+    }
+
+    if (!isFcmReady()) {
+      return res.status(200).json({
+        ok: false,
+        sentViaFcm: false,
+        message: 'Firebase Admin SDK belum aktif di server; notifikasi pembayaran tetap tampil lokal.',
+      });
+    }
+
+    const result = await sendTopicNotification({
+      topic: PAYMENT_UPDATES_TOPIC,
+      title,
+      body,
+      data: {
+        type,
+        paymentStatus: statusRaw,
+        modul_asal: 'modul_4',
+        orderId,
+        paymentCode,
+        method: methodRaw,
+        amount: String(amount),
+        formattedAmount,
+        service,
+        pickup,
+        destination,
+        driverName,
+        title,
+        body,
+      },
+    });
+
+    if (!result.ok) {
+      return res.status(500).json({
+        ok: false,
+        sentViaFcm: false,
+        error: result.error,
+      });
+    }
+
+    res.json({
+      ok: true,
+      sentViaFcm: true,
+      messageId: result.messageId,
+      topic: PAYMENT_UPDATES_TOPIC,
     });
   }));
 

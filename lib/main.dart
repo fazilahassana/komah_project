@@ -129,6 +129,7 @@ final NotificationService notificationService = NotificationService(
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  PaymentNotificationService.instance.attach(navigatorKey: navigatorKey);
   await PaymentNotificationService.instance.initialize();
   M5NotificationService.instance.attach(
     notificationProvider: _notificationProvider,

@@ -1169,4 +1169,92 @@ void main() {
     await tester.pump(const Duration(seconds: 9));
     await tester.pumpAndSettle();
   });
+
+  testWidgets(
+      'Modul 4 FCM - payment_verified notification displays and navigates to PaymentSuccessScreen',
+      (WidgetTester tester) async {
+    expect(
+      AppNotification.parseType('payment_verified'),
+      NotificationType.paymentStatus,
+    );
+    expect(
+      AppNotification.parseType('payment_verifying'),
+      NotificationType.paymentStatus,
+    );
+    expect(
+      AppNotification.parseType('payment_pending'),
+      NotificationType.paymentStatus,
+    );
+    expect(
+      AppNotification.parseType('payment_failed'),
+      NotificationType.paymentStatus,
+    );
+
+    await tester.pumpWidget(
+      _buildTestApp(
+        initialNotifications: const [
+          AppNotification(
+            id: 'fcm-payment-1',
+            title: 'Pembayaran Berhasil!',
+            body:
+                'Pesanan #KMH00205 sebesar Rp8.000 telah dikonfirmasi lunas via Cash.',
+            timeLabel: 'Baru saja',
+            type: NotificationType.paymentStatus,
+            orderId: '#KMH00205',
+            sourceModule: 'modul_4',
+          ),
+        ],
+        home: const NotificationScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pembayaran Berhasil!'), findsOneWidget);
+    await tester.tap(find.text('Pembayaran Berhasil!'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pembayaran Berhasil'), findsWidgets);
+    expect(find.text('Pembayaran Lunas'), findsOneWidget);
+    expect(find.text('Cash'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Navbar Chat - tapping Chat tab opens ChatListScreen integrated with DriverChatScreen',
+      (WidgetTester tester) async {
+    DriverChatScreen.clearHistoryForTest();
+    DriverChatStore.instance.ensureThread(
+      const DriverChatArgs(
+        orderId: '#KMH00134',
+        driverName: 'Nadia',
+        driverVehicle: 'Honda Scoopy',
+        driverPlate: 'BA 1906 XX',
+        pickup: 'Fakultas Teknologi Informasi',
+        destination: 'Gerbang Utama UNAND',
+      ),
+      () => const [
+        DriverChatMessage(
+          id: 'm1',
+          text: 'Siap kak, saya jemput persis sesuai titik jemput di aplikasi ya!',
+          isFromUser: false,
+          timeLabel: '09.15',
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(_buildTestApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Chat'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.text('Fitur ini dikerjakan modul lain.'), findsNothing);
+    expect(find.text('Chat Driver'), findsOneWidget);
+    expect(find.text('Nadia'), findsOneWidget);
+    expect(find.textContaining('jemput persis sesuai titik'), findsOneWidget);
+
+    await tester.tap(find.text('Nadia'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DriverChatScreen), findsOneWidget);
+  });
 }

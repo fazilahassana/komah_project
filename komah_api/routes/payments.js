@@ -1,6 +1,94 @@
+const {
+  isFcmReady,
+  formatRupiah,
+  sendTopicNotification,
+} = require('../services/fcm_sender');
+
 const str = (v) => (typeof v === 'string' ? v.trim() : '');
 
 const ALLOWED_PAYMENT_METHODS = ['qris', 'cash'];
+const ALLOWED_PAYMENT_STATUSES = ['pending', 'verifying', 'verified', 'failed'];
+const PAYMENT_UPDATES_TOPIC = 'komah_payment_updates';
+
+function buildPaymentNotificationMeta({ orderId, method, amount, status }) {
+  const methodLabel = String(method || '').toLowerCase() === 'cash' ? 'Cash' : 'QRIS';
+  const formattedAmount = formatRupiah(amount);
+  if (status === 'verifying') {
+    return {
+      type: 'payment_verifying',
+      title: 'Pembayaran Sedang Diverifikasi',
+      body: `Pembayaran ${methodLabel} pesanan ${orderId} sebesar ${formattedAmount} sedang diverifikasi.`,
+    };
+  }
+  if (status === 'pending') {
+    return {
+      type: 'payment_pending',
+      title: 'Menunggu Pembayaran',
+      body: `Selesaikan pembayaran ${methodLabel} pesanan ${orderId} sebesar ${formattedAmount}.`,
+    };
+  }
+  if (status === 'failed') {
+    return {
+      type: 'payment_failed',
+      title: 'Verifikasi Pembayaran Tertunda',
+      body: `Pembayaran ${methodLabel} pesanan ${orderId} sebesar ${formattedAmount} belum dapat diverifikasi. Silakan coba lagi.`,
+    };
+  }
+  return {
+    type: 'payment_verified',
+    title: 'Pembayaran Berhasil!',
+    body: `Pembayaran ${methodLabel} pesanan ${orderId} sebesar ${formattedAmount} telah dikonfirmasi (Lunas).`,
+  };
+}
+
+async function recordAndPushPaymentNotification(pool, paymentRow) {
+  const meta = buildPaymentNotificationMeta({
+    orderId: paymentRow.order_id,
+    method: paymentRow.method,
+    amount: paymentRow.amount,
+    status: paymentRow.status,
+  });
+  const notifId = `m4-pay-${paymentRow.payment_code}-${paymentRow.status}-${Date.now()}`;
+  try {
+    const [[{ minOrder }]] = await pool.query(
+      'SELECT COALESCE(MIN(sort_order), 0) AS minOrder FROM notifications'
+    );
+    await pool.execute(
+      `INSERT INTO notifications
+        (id, user_id, modul_asal, title, body, time_label, type, order_id, is_read, sort_order)
+       VALUES (?, ?, 'modul_4', ?, ?, 'Baru saja', ?, ?, 0, ?)`,
+      [
+        notifId,
+        paymentRow.user_id || 'all',
+        meta.title,
+        meta.body,
+        meta.type,
+        paymentRow.order_id,
+        Number(minOrder) - 1,
+      ]
+    );
+  } catch (_) {}
+
+  if (isFcmReady()) {
+    sendTopicNotification({
+      topic: PAYMENT_UPDATES_TOPIC,
+      title: meta.title,
+      body: meta.body,
+      data: {
+        notifId,
+        type: meta.type,
+        paymentStatus: paymentRow.status,
+        modul_asal: 'modul_4',
+        orderId: paymentRow.order_id,
+        paymentCode: paymentRow.payment_code,
+        method: paymentRow.method,
+        amount: String(paymentRow.amount),
+        title: meta.title,
+        body: meta.body,
+      },
+    }).catch(() => {});
+  }
+}
 
 function toPaymentJson(r) {
   return {
@@ -114,6 +202,8 @@ function registerPaymentRoutes(app, getPool, wrap) {
       );
       await conn.commit();
 
+      recordAndPushPaymentNotification(pool, payRows[0]).catch(() => {});
+
       res.status(201).json({
         alreadyPaid: false,
         payment: toPaymentJson(payRows[0]),
@@ -124,6 +214,33 @@ function registerPaymentRoutes(app, getPool, wrap) {
     } finally {
       conn.release();
     }
+  }));
+
+  // ── PATCH /payments/:orderId/status : ubah status pembayaran & kirim FCM otomatis ──
+  app.patch('/payments/:orderId/status', wrap(async (req, res) => {
+    const pool = getPool();
+    const orderId = decodeURIComponent(req.params.orderId);
+    const nextStatus = str(req.body.status).toLowerCase();
+    if (!ALLOWED_PAYMENT_STATUSES.includes(nextStatus)) {
+      return res.status(400).json({ message: 'Status pembayaran tidak valid.' });
+    }
+    const [existing] = await pool.execute(
+      'SELECT * FROM payments WHERE order_id = ?',
+      [orderId]
+    );
+    if (existing.length === 0) {
+      return res.status(404).json({ message: 'Pembayaran belum ditemukan.' });
+    }
+    await pool.execute(
+      'UPDATE payments SET status = ? WHERE order_id = ?',
+      [nextStatus, orderId]
+    );
+    const [updated] = await pool.execute(
+      'SELECT * FROM payments WHERE order_id = ?',
+      [orderId]
+    );
+    await recordAndPushPaymentNotification(pool, updated[0]);
+    res.json(toPaymentJson(updated[0]));
   }));
 }
 

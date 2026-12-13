@@ -4,10 +4,10 @@ import '../routes/app_routes.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 
-/// Navigasi bawah. Beranda & Pesanan berfungsi; Chat & Profil milik modul lain.
+/// Navigasi bawah: Beranda, Pesanan, Chat, dan Profil.
 class AppBottomNav extends StatelessWidget {
   const AppBottomNav({super.key, required this.current});
-  final int current; // 0 Beranda, 1 Pesanan
+  final int current; // 0 Beranda, 1 Pesanan, 2 Chat, 3 Profil
 
   void _tap(BuildContext context, int i) {
     if (i == current) return;
@@ -15,15 +15,10 @@ class AppBottomNav extends StatelessWidget {
       Navigator.pushReplacementNamed(context, AppRoutes.home);
     } else if (i == 1) {
       Navigator.pushReplacementNamed(context, AppRoutes.orders);
+    } else if (i == 2) {
+      Navigator.pushReplacementNamed(context, AppRoutes.chatList);
     } else if (i == 3) {
       Navigator.pushReplacementNamed(context, AppRoutes.profile);
-    } else {
-      ScaffoldMessenger.of(context)
-        ..clearSnackBars()
-        ..showSnackBar(const SnackBar(
-          content: Text('Fitur ini dikerjakan modul lain.'),
-          behavior: SnackBarBehavior.floating,
-        ));
     }
   }
 

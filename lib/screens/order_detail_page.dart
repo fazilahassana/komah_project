@@ -104,6 +104,7 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       setState(() => _order = next);
       // [NOTIFICATION] Driver ditemukan (Modul 3).
       if (next.progress == OrderProgress.driverFound) {
+        OrderNotificationService.instance.recordExternalOrderUpdate(next);
         final assigned = context.read<DriverProvider>().assignedDriverFor(next.id) ??
             DriverProvider.defaultDriver;
         final orderKey = '${next.id ?? next.orderNumber ?? '#KM-02418'}';

@@ -19,9 +19,16 @@ class PaymentSuccessScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final method =
-        context.watch<PaymentProvider>().selectedMethod ?? PaymentMethod.qris;
-    final methodLabel = method == PaymentMethod.cash ? 'Cash' : 'QRIS';
+    final paymentProvider = context.watch<PaymentProvider>();
+    final recordedMethod = paymentProvider.paymentForOrder(order.id)?.method;
+    final rawMethod = order.paymentMethod ?? recordedMethod;
+    final String methodLabel;
+    if (rawMethod != null && rawMethod.trim().isNotEmpty) {
+      methodLabel = rawMethod.trim().toLowerCase() == 'cash' ? 'Cash' : 'QRIS';
+    } else {
+      final method = paymentProvider.selectedMethod ?? PaymentMethod.qris;
+      methodLabel = method == PaymentMethod.cash ? 'Cash' : 'QRIS';
+    }
     return KomahScaffold(
       title: 'Pembayaran Berhasil',
       subtitle: 'Terima kasih sudah bersama KOMah.',
