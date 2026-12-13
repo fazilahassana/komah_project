@@ -65,6 +65,12 @@ class PaymentDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final trimmedChannel = record.channel.trim();
+    final showChannel =
+        trimmedChannel.isNotEmpty &&
+        trimmedChannel.toLowerCase() != record.methodLabel.toLowerCase() &&
+        !(!record.isQris && trimmedChannel.toLowerCase() == 'tunai');
+
     return KomahScaffold(
       title: 'Detail Transaksi',
       subtitle: 'Struk digital pembayaran KOMah.',
@@ -108,34 +114,40 @@ class PaymentDetailScreen extends StatelessWidget {
                     success: true,
                   ),
                   const Divider(height: AppSpacing.xxl),
-                  _DetailRow(
+                  PaymentDetailRow(
                     label: 'No. Transaksi',
                     value: record.paymentCode,
                     trailing: IconButton(
                       onPressed: () => _copyCode(context),
-                      icon: const Icon(Icons.copy_rounded, size: 16),
+                      icon: const Icon(
+                        Icons.copy_rounded,
+                        size: 16,
+                        color: AppColors.purpleDark,
+                      ),
                       tooltip: 'Salin nomor transaksi',
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.md),
-                  _DetailRow(label: 'ID Pesanan', value: record.orderId),
+                  PaymentDetailRow(label: 'ID Pesanan', value: record.orderId),
                   const SizedBox(height: AppSpacing.md),
-                  _DetailRow(label: 'Metode', value: record.methodLabel),
-                  const SizedBox(height: AppSpacing.md),
-                  _DetailRow(
-                    label: record.isQris ? 'Aplikasi QR' : 'Kanal Tunai',
-                    value: record.channel,
-                  ),
+                  PaymentDetailRow(label: 'Metode', value: record.methodLabel),
+                  if (showChannel) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    PaymentDetailRow(
+                      label: record.isQris ? 'Aplikasi QR' : 'Kanal Tunai',
+                      value: trimmedChannel,
+                    ),
+                  ],
                   if (!record.isQris) ...[
                     const SizedBox(height: AppSpacing.md),
-                    _DetailRow(
+                    PaymentDetailRow(
                       label: 'Uang Dibayar',
                       value: record.formattedPaidAmount,
                     ),
                     const SizedBox(height: AppSpacing.md),
-                    _DetailRow(
+                    PaymentDetailRow(
                       label: 'Kembalian',
                       value: record.formattedChangeAmount,
                     ),
@@ -143,16 +155,51 @@ class PaymentDetailScreen extends StatelessWidget {
                   if (record.referenceCode != null &&
                       record.referenceCode!.trim().isNotEmpty) ...[
                     const SizedBox(height: AppSpacing.md),
-                    _DetailRow(
+                    PaymentDetailRow(
                       label: 'Referensi QR',
                       value: record.referenceCode!,
                     ),
                   ],
                   const SizedBox(height: AppSpacing.md),
-                  _DetailRow(label: 'Waktu', value: record.formattedDateTime),
+                  PaymentDetailRow(
+                    label: 'Waktu',
+                    value: record.formattedDateTime,
+                  ),
                 ],
               ),
             ),
+            if (record.proofBytes != null && record.proofBytes!.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              PaymentProofPreviewCard(proofBytes: record.proofBytes!),
+            ] else ...[
+              const SizedBox(height: AppSpacing.md),
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                decoration: BoxDecoration(
+                  color: AppColors.creamSoft,
+                  borderRadius: BorderRadius.circular(AppRadius.card),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.image_not_supported_outlined,
+                      size: 18,
+                      color: AppColors.textMuted,
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        record.hasProof
+                            ? 'Bukti pembayaran tercatat di sistem.'
+                            : 'Tidak ada lampiran foto bukti pembayaran.',
+                        style: AppTextStyles.cardSubtitle,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: AppSpacing.xl),
             GradientButton(
               text: 'Kembali',
@@ -167,41 +214,6 @@ class PaymentDetailScreen extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _DetailRow extends StatelessWidget {
-  const _DetailRow({
-    required this.label,
-    required this.value,
-    this.trailing,
-  });
-
-  final String label;
-  final String value;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Text(label, style: AppTextStyles.summaryLabel),
-        const Spacer(),
-        Flexible(
-          child: Text(
-            value,
-            textAlign: TextAlign.end,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.summaryValue,
-          ),
-        ),
-        if (trailing != null) ...[
-          const SizedBox(width: AppSpacing.xs),
-          trailing!,
-        ],
-      ],
     );
   }
 }

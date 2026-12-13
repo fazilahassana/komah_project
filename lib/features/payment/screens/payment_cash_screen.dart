@@ -24,6 +24,19 @@ class PaymentCashScreen extends StatefulWidget {
 class _PaymentCashScreenState extends State<PaymentCashScreen> {
   late int _paidAmount = widget.order.totalCost;
 
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<PaymentProvider>().ensurePayment(
+        widget.order,
+        defaultMethod: PaymentMethod.cash,
+        defaultChannel: 'Tunai',
+      );
+    });
+  }
+
   List<int> get _cashOptions {
     final total = widget.order.totalCost;
     final presets = <int>{total, 10000, 20000, 50000, 100000};
@@ -36,6 +49,7 @@ class _PaymentCashScreenState extends State<PaymentCashScreen> {
   @override
   Widget build(BuildContext context) {
     final options = _cashOptions;
+    final proofBytes = context.watch<PaymentProvider>().proofBytes;
 
     return KomahScaffold(
       title: 'Pembayaran Cash',
@@ -148,7 +162,21 @@ class _PaymentCashScreenState extends State<PaymentCashScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: AppSpacing.md),
+            PaymentProofPickerCard(
+              title: 'Foto Bukti / Nota Tunai',
+              helperText:
+                  'Opsional: unggah foto struk atau serah terima tunai jika diperlukan.',
+              proofBytes: proofBytes,
+              isRequired: false,
+              onPicked:
+                  (file, bytes) => context
+                      .read<PaymentProvider>()
+                      .setProofImage(file, bytes: bytes),
+              onCleared:
+                  () => context.read<PaymentProvider>().clearProofImage(),
+            ),
+            const SizedBox(height: AppSpacing.md),
             const InfoBox(
               text:
                   'Serahkan uang tunai langsung kepada driver, lalu konfirmasi pembayaran.',

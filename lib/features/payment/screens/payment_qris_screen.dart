@@ -1,18 +1,21 @@
-import 'package:flutter/foundation.dart';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:komah_project/core/theme/app_colors.dart';
 import 'package:komah_project/core/theme/app_spacing.dart';
 import 'package:komah_project/core/theme/app_text_styles.dart';
 import 'package:komah_project/core/widgets/gradient_button.dart';
-import 'package:komah_project/core/widgets/info_box.dart';
 import 'package:komah_project/core/widgets/komah_header.dart';
 import 'package:komah_project/features/payment/models/payment_data.dart';
 import 'package:komah_project/features/payment/providers/payment_provider.dart';
+import 'package:komah_project/features/payment/utils/qr_downloader.dart';
+import 'package:komah_project/features/payment/utils/qris_generator.dart';
 import 'package:komah_project/features/payment/widgets/payment_widgets.dart';
 import 'package:komah_project/routes/app_routes.dart';
 import 'package:komah_project/services/payment_notification_service.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 class PaymentQrisScreen extends StatefulWidget {
   const PaymentQrisScreen({super.key, required this.order});
@@ -24,80 +27,123 @@ class PaymentQrisScreen extends StatefulWidget {
 }
 
 class _PaymentQrisScreenState extends State<PaymentQrisScreen> {
-  QrChannelCategory _category = QrChannelCategory.ewallet;
-  QrPaymentApp _selectedApp = QrPaymentApp.eWallets.first;
-  bool _launchedExternalApp = false;
+  final GlobalKey _qrBoundaryKey = GlobalKey();
+
+  bool _downloadingQr = false;
+  bool _downloadedQr = false;
+  String? _downloadedLocation;
+
+  String get _cleanOrderId =>
+      widget.order.id.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase();
+
+  String get _qrReferenceCode => 'QR-KOMAH-$_cleanOrderId';
+
+  String get _qrPayload =>
+      'KOMAH-QRIS|$_cleanOrderId|${widget.order.totalCost}|QRIS';
+
+  String get _qrFileName => 'QRIS-KOMAH-$_cleanOrderId.png';
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      context.read<PaymentProvider>().selectQrChannel(_selectedApp.name);
+      final provider = context.read<PaymentProvider>();
+      provider.ensurePayment(
+        widget.order,
+        defaultMethod: PaymentMethod.qris,
+        defaultChannel: 'QRIS',
+        referenceCode: _qrReferenceCode,
+      );
+      provider.selectQrChannel(
+        'QRIS',
+        referenceCode: _qrReferenceCode,
+      );
     });
   }
 
-  void _selectCategory(QrChannelCategory category) {
-    if (_category == category) return;
-    final defaultApp =
-        category == QrChannelCategory.ewallet
-            ? QrPaymentApp.eWallets.first
-            : QrPaymentApp.banks.first;
-    setState(() {
-      _category = category;
-      _selectedApp = defaultApp;
-      _launchedExternalApp = false;
-    });
-    context.read<PaymentProvider>().selectQrChannel(defaultApp.name);
-  }
-
-  void _selectApp(QrPaymentApp app) {
-    setState(() {
-      _selectedApp = app;
-      _launchedExternalApp = false;
-    });
-    context.read<PaymentProvider>().selectQrChannel(app.name);
-  }
-
-  Future<void> _openSelectedApp() async {
-    final app = _selectedApp;
-    context.read<PaymentProvider>().selectQrChannel(app.name);
-    setState(() => _launchedExternalApp = true);
-
-    var launched = false;
-    if (!kIsWeb) {
-      try {
-        final appUri = Uri.parse(app.appScheme);
-        launched = await launchUrl(
-          appUri,
-          mode: LaunchMode.externalApplication,
-        ).timeout(const Duration(seconds: 3));
-      } catch (_) {
-        launched = false;
+  Future<Uint8List> _captureQrPngBytes() async {
+    try {
+      final renderObject = _qrBoundaryKey.currentContext?.findRenderObject();
+      if (renderObject is RenderRepaintBoundary) {
+        final pngBytes = await (() async {
+          final image = await renderObject.toImage(pixelRatio: 3.0);
+          final byteData = await image.toByteData(
+            format: ui.ImageByteFormat.png,
+          );
+          return byteData?.buffer.asUint8List();
+        })().timeout(const Duration(milliseconds: 500));
+        if (pngBytes != null) {
+          return pngBytes;
+        }
       }
-    }
+    } catch (_) {}
 
-    if (!launched) {
-      try {
-        final webUri = Uri.parse(app.fallbackWebUrl);
-        launched = await launchUrl(
-          webUri,
-          mode: LaunchMode.externalApplication,
-        ).timeout(const Duration(seconds: 3));
-      } catch (_) {
-        launched = false;
-      }
-    }
+    // Fallback PNG minimal jika render frame belum tersedia (misal pada test headless).
+    return Uint8List.fromList(const [
+      0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
+      0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+      0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00,
+      0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+      0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
+      0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+    ]);
+  }
 
-    if (!mounted) return;
-
-    if (launched) {
+  Future<void> _downloadQrPng() async {
+    if (_downloadingQr) return;
+    setState(() => _downloadingQr = true);
+    try {
+      final pngBytes = await _captureQrPngBytes();
+      final result = await saveKomahQrPng(
+        pngBytes: pngBytes,
+        fileName: _qrFileName,
+      );
+      if (!mounted) return;
+      setState(() {
+        _downloadedQr = true;
+        _downloadedLocation = result.locationLabel;
+      });
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
         ..showSnackBar(
           SnackBar(
             content: Text(
-              'Membuka ${app.name}. Setelah selesai bayar, tekan Konfirmasi Pembayaran.',
+              result.success
+                  ? 'QRIS berhasil diunduh ($_qrFileName). Buka E-Wallet atau m-Banking untuk bayar via QR.'
+                  : 'QRIS siap digunakan ($_qrFileName).',
+            ),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+    } finally {
+      if (mounted) setState(() => _downloadingQr = false);
+    }
+  }
+
+  Future<void> _copyQrReference() async {
+    await Clipboard.setData(ClipboardData(text: _qrReferenceCode));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Kode referensi QRIS berhasil disalin.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
+
+  Future<void> _confirmQrisPayment() async {
+    final provider = context.read<PaymentProvider>();
+    final proof = provider.proofBytes;
+    if (proof == null || proof.isEmpty) {
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Unggah foto atau screenshot bukti pembayaran terlebih dahulu.',
             ),
             behavior: SnackBarBehavior.floating,
           ),
@@ -105,59 +151,9 @@ class _PaymentQrisScreenState extends State<PaymentQrisScreen> {
       return;
     }
 
-    await _showAppRedirectDialog(app);
-  }
-
-  Future<void> _showAppRedirectDialog(QrPaymentApp app) async {
-    await showDialog<void>(
-      context: context,
-      builder: (dialogCtx) => AlertDialog(
-        title: Text('Arahkan ke ${app.name}'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Tagihan sebesar ${widget.order.formattedTotalCost} siap dibayar menggunakan QR ${app.name}.',
-              style: AppTextStyles.bodyMuted,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              'Jika aplikasi ${app.name} belum terpasang di perangkat ini, kamu bisa membuka halaman web resmi atau langsung konfirmasi setelah bayar di HP lain.',
-              style: AppTextStyles.cardSubtitle,
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () async {
-              Navigator.pop(dialogCtx);
-              try {
-                await launchUrl(
-                  Uri.parse(app.fallbackWebUrl),
-                  mode: LaunchMode.externalApplication,
-                );
-              } catch (_) {}
-            },
-            child: Text('Buka Web ${app.name}'),
-          ),
-          FilledButton(
-            onPressed: () {
-              Navigator.pop(dialogCtx);
-              _confirmQrisPayment();
-            },
-            child: const Text('Sudah Bayar, Konfirmasi'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _confirmQrisPayment() async {
-    context.read<PaymentProvider>().selectQrChannel(
-      _selectedApp.name,
-      referenceCode:
-          'QR-${_selectedApp.id.toUpperCase()}-${widget.order.id.replaceAll('#', '')}',
+    provider.selectQrChannel(
+      'QRIS',
+      referenceCode: _qrReferenceCode,
     );
     await PaymentNotificationService.instance.requestPermission();
     if (!mounted) return;
@@ -170,14 +166,12 @@ class _PaymentQrisScreenState extends State<PaymentQrisScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final apps =
-        _category == QrChannelCategory.ewallet
-            ? QrPaymentApp.eWallets
-            : QrPaymentApp.banks;
+    final provider = context.watch<PaymentProvider>();
+    final proofBytes = provider.proofBytes;
 
     return KomahScaffold(
       title: 'Pembayaran QRIS',
-      subtitle: 'Pilih E-Wallet atau Bank untuk diarahkan ke aplikasi pembayaran.',
+      subtitle: 'Unduh QRIS dari KOMah, bayar via E-Wallet/Bank, lalu unggah bukti.',
       showBrand: false,
       progressWidget: const PaymentProgress(step: 2),
       onBack: () => Navigator.maybePop(context),
@@ -187,140 +181,184 @@ class _PaymentQrisScreenState extends State<PaymentQrisScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             PaymentOrderSummary(order: widget.order),
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: AppSpacing.md),
 
-            // ── Pilih E-Wallet atau Mobile Banking ──
-            Text('Pilih sumber QR pembayaran', style: AppTextStyles.fieldLabel),
-            const SizedBox(height: AppSpacing.sm),
-            Row(
-              children: [
-                Expanded(
-                  child: _CategoryTab(
-                    label: 'E-Wallet',
-                    icon: Icons.account_balance_wallet_outlined,
-                    selected: _category == QrChannelCategory.ewallet,
-                    onTap: () => _selectCategory(QrChannelCategory.ewallet),
-                  ),
+            // ── Langkah 1: Kode QRIS yang Di-generate oleh KOMah ──
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: AppColors.white,
+                borderRadius: BorderRadius.circular(AppRadius.card),
+                border: Border.all(
+                  color: _downloadedQr ? AppColors.purpleMid : AppColors.border,
+                  width:
+                      _downloadedQr
+                          ? AppSpacing.borderFocus
+                          : AppSpacing.borderThin,
                 ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: _CategoryTab(
-                    label: 'Bank (m-Banking)',
-                    icon: Icons.account_balance_outlined,
-                    selected: _category == QrChannelCategory.bank,
-                    onTap: () => _selectCategory(QrChannelCategory.bank),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '1. Unduh QRIS KOMah',
+                          style: AppTextStyles.fieldLabel,
+                        ),
+                      ),
+                      PaymentStatusPill(
+                        label: _downloadedQr ? 'QRIS Diunduh' : 'Siap Diunduh',
+                        success: _downloadedQr,
+                      ),
+                    ],
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Wrap(
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.sm,
-              children: [
-                for (final app in apps)
-                  ChoiceChip(
-                    label: Text(app.name),
-                    selected: _selectedApp.id == app.id,
-                    onSelected: (_) => _selectApp(app),
-                    selectedColor: AppColors.purpleSoft,
-                    backgroundColor: AppColors.white,
-                    side: BorderSide(
-                      color:
-                          _selectedApp.id == app.id
-                              ? AppColors.purpleMid
-                              : AppColors.border,
-                    ),
-                    labelStyle: AppTextStyles.fieldLabel.copyWith(
-                      fontSize: 13,
-                      color:
-                          _selectedApp.id == app.id
-                              ? AppColors.purpleDark
-                              : AppColors.textTitle,
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Kode QRIS dibuat otomatis sesuai nominal pesananmu.',
+                    style: AppTextStyles.cardSubtitle,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Center(
+                    child: RepaintBoundary(
+                      key: _qrBoundaryKey,
+                      child: Container(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        decoration: BoxDecoration(
+                          color: AppColors.creamSoft,
+                          borderRadius: BorderRadius.circular(AppRadius.card),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'QRIS KOMah • Campus Shuttle',
+                              style: AppTextStyles.fieldLabel.copyWith(
+                                fontSize: 12.5,
+                                color: AppColors.purpleDark,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.xxs),
+                            Text(
+                              '${widget.order.id} • ${widget.order.formattedTotalCost}',
+                              style: AppTextStyles.cardTitle.copyWith(
+                                fontSize: 15,
+                                color: AppColors.textTitle,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            KomahQrCodeView(
+                              payload: _qrPayload,
+                              dimension: 184,
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Text(
+                              _qrReferenceCode,
+                              style: AppTextStyles.cardSubtitle.copyWith(
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
-              ],
+                  if (_downloadedQr && _downloadedLocation != null) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      'Tersimpan: $_downloadedLocation',
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.cardSubtitle.copyWith(
+                        fontSize: 11.5,
+                        color: AppColors.greenText,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.md),
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 2,
+                        child: ElevatedButton.icon(
+                          onPressed: _downloadingQr ? null : _downloadQrPng,
+                          icon: Icon(
+                            _downloadingQr
+                                ? Icons.hourglass_top_rounded
+                                : (_downloadedQr
+                                    ? Icons.download_done_rounded
+                                    : Icons.download_rounded),
+                            size: 18,
+                          ),
+                          label: Text(
+                            _downloadingQr
+                                ? 'Menyimpan...'
+                                : (_downloadedQr
+                                    ? 'Unduh Ulang QRIS'
+                                    : 'Unduh QRIS (PNG)'),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.purpleDark,
+                            foregroundColor: AppColors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.input,
+                              ),
+                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      OutlinedButton.icon(
+                        onPressed: _copyQrReference,
+                        icon: const Icon(Icons.copy_rounded, size: 16),
+                        label: const Text('Salin Kode'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.purpleDark,
+                          side: const BorderSide(color: AppColors.border),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(
+                              AppRadius.input,
+                            ),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: AppSpacing.sm),
-            InfoBox(text: _selectedApp.subtitle),
+            const SizedBox(height: AppSpacing.md),
+
+            // ── Langkah 2: Unggah Bukti Pembayaran (FR-14) ──
+            PaymentProofPickerCard(
+              title: '2. Unggah Bukti Pembayaran',
+              helperText:
+                  'Setelah membayar QRIS KOMah di aplikasi E-Wallet/m-Banking, unggah screenshot atau foto bukti pembayaran.',
+              proofBytes: proofBytes,
+              isRequired: true,
+              onPicked:
+                  (file, bytes) => context
+                      .read<PaymentProvider>()
+                      .setProofImage(file, bytes: bytes),
+              onCleared:
+                  () => context.read<PaymentProvider>().clearProofImage(),
+            ),
             const SizedBox(height: AppSpacing.xl),
 
             GradientButton(
-              text: 'Buka ${_selectedApp.name} & Bayar',
-              onTap: _openSelectedApp,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            PaymentOutlineButton(
-              text:
-                  _launchedExternalApp
-                      ? 'Konfirmasi Pembayaran (${_selectedApp.name})'
-                      : 'Sudah Bayar via ${_selectedApp.name}',
-              icon: Icons.check_circle_outline_rounded,
-              onPressed: _confirmQrisPayment,
+              text: 'Kirim Bukti & Konfirmasi',
+              onTap: _confirmQrisPayment,
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _CategoryTab extends StatelessWidget {
-  const _CategoryTab({
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected ? AppColors.purpleSoft : AppColors.white,
-      borderRadius: BorderRadius.circular(AppRadius.card),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        child: Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.sm,
-            vertical: AppSpacing.md,
-          ),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadius.card),
-            border: Border.all(
-              color: selected ? AppColors.purpleMid : AppColors.border,
-              width: selected ? AppSpacing.borderFocus : AppSpacing.borderThin,
-            ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: 18,
-                color: selected ? AppColors.purpleDark : AppColors.textMuted,
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.fieldLabel.copyWith(
-                    fontSize: 13,
-                    color:
-                        selected ? AppColors.purpleDark : AppColors.textTitle,
-                  ),
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );

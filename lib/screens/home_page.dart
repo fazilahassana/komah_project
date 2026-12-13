@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:komah_project/features/order_tracking/providers/notification_provider.dart';
+import 'package:komah_project/features/payment/models/payment_data.dart';
 import 'package:komah_project/features/payment/providers/payment_provider.dart';
 import 'package:provider/provider.dart';
 
@@ -30,7 +31,9 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
-    _load();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _load();
+    });
   }
 
   // [ASYNC] Ambil pesanan dan status pembayaran dari server, lalu perbarui tampilan.
@@ -68,6 +71,8 @@ class _HomePageState extends State<HomePage> {
     final user = AuthRepository.instance.currentUser;
     final orders = OrderRepository().orders;
     final latest = orders.isEmpty ? null : orders.first;
+    final paymentHistory = context.watch<PaymentProvider>().paymentHistory;
+    final latestPayment = paymentHistory.isEmpty ? null : paymentHistory.first;
     final hasUnread = context.watch<NotificationProvider>().hasUnread;
     
     return KomahHeaderPage(
@@ -172,6 +177,34 @@ class _HomePageState extends State<HomePage> {
               order: latest,
               onTap: () => _go(AppRoutes.orderDetail, args: latest),
             ),
+          const SizedBox(height: 18),
+
+          // ── Riwayat Transaksi (Modul 4: FR-16) ──
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Riwayat Transaksi', style: AppTextStyles.sectionTitle),
+              GestureDetector(
+                onTap: () => _go(AppRoutes.paymentHistory),
+                child: Text(
+                  'Lihat Semua',
+                  style: AppTextStyles.fieldLabel.copyWith(
+                    color: AppColors.orange,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _HomeTransactionCard(
+            record: latestPayment,
+            totalCount: paymentHistory.length,
+            onTap:
+                () =>
+                    latestPayment != null
+                        ? _go(AppRoutes.paymentDetail, args: latestPayment)
+                        : _go(AppRoutes.paymentHistory),
+          ),
           const SizedBox(height: 16),
           // ── Akses Cepat Modul Lainnya: Titik Populer Kampus, Estimasi Tarif & Alamat Favorit ──
           Text('Akses Cepat Kampus', style: AppTextStyles.sectionTitle),
@@ -212,8 +245,8 @@ class _HomePageState extends State<HomePage> {
               Expanded(
                 child: _QuickModuleCard(
                   icon: Icons.receipt_long_outlined,
-                  title: 'Riwayat Bayar',
-                  subtitle: 'Struk & transaksi',
+                  title: 'Riwayat Transaksi',
+                  subtitle: 'Bukti & struk bayar',
                   onTap: () => _go(AppRoutes.paymentHistory),
                 ),
               ),
@@ -464,6 +497,157 @@ class _QuickModuleCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _HomeTransactionCard extends StatelessWidget {
+  const _HomeTransactionCard({
+    required this.record,
+    required this.totalCount,
+    required this.onTap,
+  });
+
+  final PaymentRecord? record;
+  final int totalCount;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final item = record;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.border),
+        ),
+        child:
+            item == null
+                ? Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: AppColors.infoBg,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(
+                        Icons.receipt_long_outlined,
+                        color: AppColors.purple,
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Lihat Riwayat Transaksi',
+                            style: AppTextStyles.cardTitle.copyWith(
+                              fontSize: 14.5,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Cek struk pembayaran, status lunas, dan bukti foto.',
+                            style: AppTextStyles.detailLabel,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: AppColors.purple,
+                    ),
+                  ],
+                )
+                : Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color:
+                            item.isQris
+                                ? AppColors.infoBg
+                                : AppColors.successSurface,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        item.isQris
+                            ? Icons.qr_code_2_rounded
+                            : Icons.payments_outlined,
+                        color:
+                            item.isQris
+                                ? AppColors.purple
+                                : AppColors.success,
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${item.orderId} • ${item.fullMethodLabel}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.cardTitle.copyWith(
+                              fontSize: 14.5,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${item.paymentCode} • ${item.formattedDateTime}'
+                            '${totalCount > 1 ? ' ($totalCount transaksi)' : ''}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.detailLabel,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          item.formattedAmount,
+                          style: AppTextStyles.detailValue.copyWith(
+                            color: AppColors.orange,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.successSurface,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            item.hasProof ? 'Lunas • Bukti' : 'Lunas',
+                            style: AppTextStyles.detailLabel.copyWith(
+                              fontSize: 10.5,
+                              color: AppColors.success,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
       ),
     );
   }

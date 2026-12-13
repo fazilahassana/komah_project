@@ -55,18 +55,20 @@ class _PaymentMethodScreenState extends State<PaymentMethodScreen> {
             _PaymentMethodCard(
               selected: selected == PaymentMethod.qris,
               title: 'QRIS',
-              subtitle: 'Bayar menggunakan QRIS',
+              subtitle: 'Bayar via E-Wallet / m-Banking lalu unggah bukti bayar',
+              badgeText: 'Non-Tunai',
               icon: Icons.qr_code_2_rounded,
               onTap:
                   () => context.read<PaymentProvider>().selectMethod(
                     PaymentMethod.qris,
                   ),
             ),
-            const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: AppSpacing.md),
             _PaymentMethodCard(
               selected: selected == PaymentMethod.cash,
               title: 'Cash / Tunai',
-              subtitle: 'Bayar langsung kepada driver',
+              subtitle: 'Bayar langsung kepada driver dengan hitung kembalian',
+              badgeText: 'Tunai',
               icon: Icons.payments_outlined,
               onTap:
                   () => context.read<PaymentProvider>().selectMethod(
@@ -76,7 +78,7 @@ class _PaymentMethodScreenState extends State<PaymentMethodScreen> {
             const SizedBox(height: AppSpacing.lg),
             const InfoBox(
               text:
-                  'Pilih QRIS untuk bayar nontunai atau siapkan uang pas untuk driver.',
+                  'Untuk QRIS, siapkan screenshot atau foto bukti pembayaran agar tercatat di riwayat transaksi.',
             ),
             const SizedBox(height: AppSpacing.xl),
             GradientButton(
@@ -102,6 +104,7 @@ class _PaymentMethodCard extends StatelessWidget {
     required this.selected,
     required this.title,
     required this.subtitle,
+    required this.badgeText,
     required this.icon,
     required this.onTap,
   });
@@ -109,6 +112,7 @@ class _PaymentMethodCard extends StatelessWidget {
   final bool selected;
   final String title;
   final String subtitle;
+  final String badgeText;
   final IconData icon;
   final VoidCallback onTap;
 
@@ -131,13 +135,46 @@ class _PaymentMethodCard extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(icon, color: AppColors.purpleDark),
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: selected ? AppColors.white : AppColors.purpleSoft,
+                  borderRadius: BorderRadius.circular(AppRadius.input),
+                ),
+                child: Icon(icon, color: AppColors.purpleDark),
+              ),
               const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: AppTextStyles.fieldLabel),
+                    Row(
+                      children: [
+                        Text(title, style: AppTextStyles.fieldLabel),
+                        const SizedBox(width: AppSpacing.xs),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.sm,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: selected ? AppColors.white : AppColors.peach,
+                            borderRadius: BorderRadius.circular(AppRadius.pill),
+                          ),
+                          child: Text(
+                            badgeText,
+                            style: AppTextStyles.cardSubtitle.copyWith(
+                              fontSize: 10.5,
+                              color:
+                                  selected
+                                      ? AppColors.purpleDark
+                                      : AppColors.orangeText,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: AppSpacing.xxs),
                     Text(subtitle, style: AppTextStyles.cardSubtitle),
                   ],

@@ -14,6 +14,8 @@ function toPaymentJson(r) {
     paidAmount: Number(r.paid_amount || r.amount),
     changeAmount: Number(r.change_amount || 0),
     referenceCode: r.reference_code || null,
+    hasProof: Boolean(r.has_proof) || Boolean(r.proof_image),
+    proofImage: r.proof_image || null,
     status: r.status,
     isActive: r.is_active === undefined ? true : Boolean(r.is_active),
     createdAt: r.created_at,
@@ -47,6 +49,7 @@ async function initPaymentsTable(pool) {
       reference_code VARCHAR(120) NULL,
       status         VARCHAR(20)  NOT NULL DEFAULT 'verified',
       has_proof      TINYINT(1)   NOT NULL DEFAULT 0,
+      proof_image    MEDIUMTEXT   NULL,
       is_active      TINYINT(1)   NOT NULL DEFAULT 1,
       created_at     VARCHAR(40)  NOT NULL,
       INDEX idx_pay_user (user_id)
@@ -57,6 +60,7 @@ async function initPaymentsTable(pool) {
   await ensureColumn(pool, 'payments', 'paid_amount', 'INT NOT NULL DEFAULT 0');
   await ensureColumn(pool, 'payments', 'change_amount', 'INT NOT NULL DEFAULT 0');
   await ensureColumn(pool, 'payments', 'reference_code', 'VARCHAR(120) NULL');
+  await ensureColumn(pool, 'payments', 'proof_image', 'MEDIUMTEXT NULL');
   await ensureColumn(pool, 'payments', 'is_active', 'TINYINT(1) NOT NULL DEFAULT 1');
 }
 
@@ -103,6 +107,8 @@ function registerPaymentRoutes(app, getPool, wrap) {
       Number.isInteger(rawPaid) && rawPaid >= amount ? rawPaid : amount;
     const changeAmount = Math.max(0, paidAmount - amount);
     const referenceCode = str(req.body.referenceCode) || null;
+    const proofImage = str(req.body.proofImage) || null;
+    const hasProof = proofImage ? 1 : 0;
 
     if (!orderId) {
       return res.status(400).json({ message: 'ID pesanan wajib diisi.' });
@@ -135,8 +141,8 @@ function registerPaymentRoutes(app, getPool, wrap) {
       const [payRes] = await conn.execute(
         `INSERT INTO payments
           (payment_code, order_id, user_id, method, channel, amount,
-           paid_amount, change_amount, reference_code, status, has_proof, is_active, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'verified', 0, 1, ?)`,
+           paid_amount, change_amount, reference_code, status, has_proof, proof_image, is_active, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'verified', ?, ?, 1, ?)`,
         [
           tmpPayCode,
           orderId,
@@ -147,6 +153,8 @@ function registerPaymentRoutes(app, getPool, wrap) {
           paidAmount,
           changeAmount,
           referenceCode,
+          hasProof,
+          proofImage,
           now,
         ]
       );

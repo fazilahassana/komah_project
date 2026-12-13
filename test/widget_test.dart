@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,7 +29,9 @@ import 'package:komah_project/features/payment/providers/payment_provider.dart';
 import 'package:komah_project/features/payment/screens/payment_history_screen.dart';
 import 'package:komah_project/features/payment/screens/payment_method_screen.dart';
 import 'package:komah_project/features/payment/screens/payment_qris_screen.dart';
+import 'package:komah_project/features/payment/utils/qris_generator.dart';
 import 'package:komah_project/routes/app_routes.dart';
+import 'package:komah_project/screens/home_page.dart';
 import 'package:komah_project/screens/order_form_page.dart';
 import 'package:komah_project/utils/location_helper.dart';
 import 'package:provider/provider.dart';
@@ -1162,34 +1166,78 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('E-Wallet'), findsOneWidget);
-    expect(find.text('Bank (m-Banking)'), findsOneWidget);
-    expect(find.text('GoPay'), findsOneWidget);
-    expect(find.text('Buka GoPay & Bayar'), findsOneWidget);
+    final matrix = KomahQrMatrix.encode('KOMAH-QRIS|KMH00201|8000|GOPAY');
+    expect(matrix.length, 29);
+    expect(matrix.first.length, 29);
+    // Finder pattern kiri atas (7x7) sudut [0][0] & tengah [3][3] harus dark.
+    expect(matrix[0][0], isTrue);
+    expect(matrix[3][3], isTrue);
+    expect(matrix[1][1], isFalse);
 
-    await tester.tap(find.text('Bank (m-Banking)'));
+    expect(find.text('1. Unduh QRIS KOMah'), findsOneWidget);
+    expect(find.text('QR-KOMAH-KMH00201'), findsOneWidget);
+    expect(find.byType(KomahQrCodeView), findsOneWidget);
+    expect(find.text('Unduh QRIS (PNG)'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Unduh QRIS (PNG)'));
     await tester.pumpAndSettle();
-    expect(find.text('BCA Mobile'), findsOneWidget);
-    expect(find.text('Buka BCA Mobile & Bayar'), findsOneWidget);
-
-    await tester.tap(find.widgetWithText(ChoiceChip, 'BRImo'));
+    await tester.tap(find.text('Unduh QRIS (PNG)'));
+    await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
-    expect(find.text('Buka BRImo & Bayar'), findsOneWidget);
+    expect(find.text('QRIS Diunduh'), findsOneWidget);
+    expect(find.text('Unduh Ulang QRIS'), findsOneWidget);
 
-    expect(find.text('Arahkan kamera ke QRIS driver (opsional)'), findsNothing);
-    expect(find.text('Sudah Bayar via BRImo'), findsOneWidget);
-
-    await tester.ensureVisible(find.text('Sudah Bayar via BRImo'));
+    await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Sudah Bayar via BRImo'));
+
+    expect(find.text('Buka GoPay & Bayar'), findsNothing);
+    expect(find.text('2. Unggah Bukti Pembayaran'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Kamera'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kamera'), findsOneWidget);
+    expect(find.text('Galeri'), findsOneWidget);
+    expect(find.text('Kirim Bukti & Konfirmasi'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Kirim Bukti & Konfirmasi'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kirim Bukti & Konfirmasi'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Unggah foto atau screenshot bukti pembayaran terlebih dahulu.'),
+      findsOneWidget,
+    );
+    expect(payment.isOrderPaid('#KMH00201'), isFalse);
+
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    payment.setProofBytes(
+      Uint8List.fromList([
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
+        0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+        0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00,
+        0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+        0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
+        0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+      ]),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Bukti Terlampir'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Kirim Bukti & Konfirmasi'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kirim Bukti & Konfirmasi'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
 
     expect(payment.isOrderPaid('#KMH00201'), isTrue);
-    expect(payment.paymentForOrder('#KMH00201')?.channel, 'BRImo');
+    expect(payment.paymentForOrder('#KMH00201')?.channel, 'QRIS');
+    expect(payment.paymentForOrder('#KMH00201')?.hasProof, isTrue);
     expect(find.text('Pembayaran Berhasil'), findsWidgets);
-    expect(find.text('QRIS • BRImo'), findsOneWidget);
+    expect(find.text('QRIS'), findsOneWidget);
+    expect(find.text('Foto Bukti Pembayaran'), findsOneWidget);
     await tester.pump(const Duration(seconds: 9));
     await tester.pumpAndSettle();
   });
@@ -1333,5 +1381,59 @@ void main() {
     await tester.tap(find.text('Nadia'));
     await tester.pumpAndSettle();
     expect(find.byType(DriverChatScreen), findsOneWidget);
+  });
+
+  testWidgets('HomePage shows Riwayat Transaksi and opens PaymentHistoryScreen',
+      (WidgetTester tester) async {
+    final payment = PaymentProvider(enableApi: false);
+    final order = PaymentOrder(
+      id: '#KMH00305',
+      type: 'Antar Orang',
+      date: DateTime(2026, 12, 14),
+      pickup: 'Fakultas Teknologi Informasi',
+      destination: 'Gerbang Utama UNAND',
+      totalCost: 9000,
+    );
+    payment.beginPayment(
+      PaymentData(
+        order: order,
+        selectedMethod: PaymentMethod.qris,
+        selectedChannel: 'GoPay',
+        referenceCode: 'QR-GOPAY-KMH00305',
+        proofBytes: Uint8List.fromList([
+          0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00,
+          0x0D, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
+          0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89,
+          0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63,
+          0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4,
+          0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60,
+          0x82,
+        ]),
+      ),
+    );
+    final future = payment.verifyAndRecordPayment();
+    await tester.pump(const Duration(seconds: 2));
+    await future;
+
+    await tester.pumpWidget(
+      _buildTestApp(
+        home: const HomePage(),
+        paymentProvider: payment,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Riwayat Transaksi'), findsWidgets);
+    expect(find.text('#KMH00305 • QRIS • GoPay'), findsOneWidget);
+    expect(find.text('Lunas • Bukti'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Lihat Semua').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lihat Semua').last);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PaymentHistoryScreen), findsOneWidget);
+    expect(find.text('#KMH00305 • QRIS • GoPay'), findsOneWidget);
+    expect(find.text('Bukti foto terlampir'), findsOneWidget);
   });
 }

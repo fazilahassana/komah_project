@@ -20,10 +20,11 @@ class PaymentProvider extends ChangeNotifier {
 
   PaymentData? get payment => _payment;
   PaymentMethod? get selectedMethod => _payment?.selectedMethod;
-  String get selectedChannel => _payment?.selectedChannel ?? 'GoPay';
+  String get selectedChannel => _payment?.selectedChannel ?? 'QRIS';
   int get paidAmount => _payment?.paidAmount ?? _payment?.order.totalCost ?? 0;
   String? get referenceCode => _payment?.referenceCode;
   XFile? get proofImage => _payment?.proofImage;
+  Uint8List? get proofBytes => _payment?.proofBytes;
   PaymentStatus? get status => _payment?.status;
   bool get isLoading => _isLoading;
 
@@ -81,11 +82,28 @@ class PaymentProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void ensurePayment(
+    PaymentOrder order, {
+    PaymentMethod defaultMethod = PaymentMethod.qris,
+    String? defaultChannel,
+    String? referenceCode,
+  }) {
+    if (_payment != null && _payment!.order.id == order.id) return;
+    _payment = PaymentData(
+      order: order,
+      selectedMethod: defaultMethod,
+      selectedChannel:
+          defaultChannel ?? (defaultMethod == PaymentMethod.cash ? 'Tunai' : 'QRIS'),
+      referenceCode: referenceCode,
+    );
+    notifyListeners();
+  }
+
   void selectMethod(PaymentMethod method) {
     final payment = _requirePayment();
     _payment = payment.copyWith(
       selectedMethod: method,
-      selectedChannel: method == PaymentMethod.cash ? 'Tunai' : 'GoPay',
+      selectedChannel: method == PaymentMethod.cash ? 'Tunai' : 'QRIS',
       clearPaidAmount: true,
       clearReferenceCode: true,
       clearProofImage: true,
@@ -117,9 +135,18 @@ class PaymentProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setProofImage(XFile image) {
+  void setProofImage(XFile image, {Uint8List? bytes}) {
     _payment = _requirePayment().copyWith(
       proofImage: image,
+      proofBytes: bytes,
+      status: PaymentStatus.pending,
+    );
+    notifyListeners();
+  }
+
+  void setProofBytes(Uint8List bytes) {
+    _payment = _requirePayment().copyWith(
+      proofBytes: bytes,
       status: PaymentStatus.pending,
     );
     notifyListeners();
@@ -146,6 +173,11 @@ class PaymentProvider extends ChangeNotifier {
             ? payment.paidAmount!
             : total;
     final change = paid - total;
+    final rawProofBytes = payment.proofBytes;
+    final proofBase64 =
+        rawProofBytes != null && rawProofBytes.isNotEmpty
+            ? base64Encode(rawProofBytes)
+            : null;
 
     PaymentRecord? saved;
     if (enableApi) {
@@ -162,6 +194,7 @@ class PaymentProvider extends ChangeNotifier {
                 'amount': total,
                 'paidAmount': paid,
                 'referenceCode': payment.referenceCode,
+                'proofImage': proofBase64,
               }),
             )
             .timeout(_timeout);
@@ -185,6 +218,8 @@ class PaymentProvider extends ChangeNotifier {
       paidAmount: paid,
       changeAmount: change,
       referenceCode: payment.referenceCode,
+      hasProof: proofBase64 != null,
+      proofImageBase64: proofBase64,
       status: 'verified',
       createdAt: DateTime.now(),
     );

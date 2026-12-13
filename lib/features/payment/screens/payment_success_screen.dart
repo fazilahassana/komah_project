@@ -35,6 +35,7 @@ class PaymentSuccessScreen extends StatelessWidget {
               ? 'Cash'
               : 'QRIS • ${paymentProvider.selectedChannel}';
     }
+    final proofBytes = record?.proofBytes ?? paymentProvider.proofBytes;
     return KomahScaffold(
       title: 'Pembayaran Berhasil',
       subtitle: 'Terima kasih sudah bersama KOMah.',
@@ -78,17 +79,27 @@ class PaymentSuccessScreen extends StatelessWidget {
               ),
               child: Column(
                 children: [
-                  _DetailRow(label: 'Layanan', value: order.type),
+                  if (record != null) ...[
+                    PaymentDetailRow(
+                      label: 'No. Transaksi',
+                      value: record.paymentCode,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                  PaymentDetailRow(label: 'Layanan', value: order.type),
                   const SizedBox(height: AppSpacing.md),
-                  _DetailRow(
+                  PaymentDetailRow(
                     label: 'Metode',
                     value: methodLabel,
                   ),
                   const SizedBox(height: AppSpacing.md),
-                  _DetailRow(label: 'Total', value: order.formattedTotalCost),
+                  PaymentDetailRow(
+                    label: 'Total',
+                    value: order.formattedTotalCost,
+                  ),
                   if (record != null && !record.isQris && record.changeAmount > 0) ...[
                     const SizedBox(height: AppSpacing.md),
-                    _DetailRow(
+                    PaymentDetailRow(
                       label: 'Kembalian',
                       value: record.formattedChangeAmount,
                     ),
@@ -101,6 +112,10 @@ class PaymentSuccessScreen extends StatelessWidget {
                 ],
               ),
             ),
+            if (proofBytes != null && proofBytes.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              PaymentProofPreviewCard(proofBytes: proofBytes),
+            ],
             const SizedBox(height: AppSpacing.xl),
             GradientButton(
               text: 'Beri Rating',
@@ -139,30 +154,6 @@ class PaymentSuccessScreen extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _DetailRow extends StatelessWidget {
-  const _DetailRow({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Text(label, style: AppTextStyles.summaryLabel),
-        const Spacer(),
-        Flexible(
-          child: Text(
-            value,
-            textAlign: TextAlign.end,
-            style: AppTextStyles.summaryValue,
-          ),
-        ),
-      ],
     );
   }
 }

@@ -204,6 +204,26 @@ class _PaymentHistoryTile extends StatelessWidget {
                       '${record.paymentCode} • ${record.formattedDateTime}',
                       style: AppTextStyles.cardSubtitle,
                     ),
+                    if (record.hasProof) ...[
+                      const SizedBox(height: AppSpacing.xxs),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.image_outlined,
+                            size: 13,
+                            color: AppColors.purpleDark,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            'Bukti foto terlampir',
+                            style: AppTextStyles.cardSubtitle.copyWith(
+                              fontSize: 11,
+                              color: AppColors.purpleDark,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),

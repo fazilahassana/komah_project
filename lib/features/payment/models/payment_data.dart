@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:image_picker/image_picker.dart';
 
 import '../../../models/order.dart' as app_order;
@@ -135,6 +138,8 @@ class PaymentRecord {
     this.paidAmount,
     this.changeAmount = 0,
     this.referenceCode,
+    this.hasProof = false,
+    this.proofImageBase64,
     required this.status,
     required this.createdAt,
   });
@@ -147,8 +152,21 @@ class PaymentRecord {
   final int? paidAmount;
   final int changeAmount;
   final String? referenceCode;
+  final bool hasProof;
+  final String? proofImageBase64;
   final String status;
   final DateTime createdAt;
+
+  Uint8List? get proofBytes {
+    final raw = proofImageBase64;
+    if (raw == null || raw.trim().isEmpty) return null;
+    try {
+      final clean = raw.contains(',') ? raw.split(',').last : raw;
+      return base64Decode(clean);
+    } catch (_) {
+      return null;
+    }
+  }
 
   bool get isQris => method.toLowerCase() == 'qris';
   String get methodLabel => isQris ? 'QRIS' : 'Cash';
@@ -201,6 +219,9 @@ class PaymentRecord {
       paidAmount: (json['paidAmount'] as num?)?.toInt() ?? amount,
       changeAmount: (json['changeAmount'] as num?)?.toInt() ?? 0,
       referenceCode: json['referenceCode'] as String?,
+      hasProof: json['hasProof'] == true ||
+          ((json['proofImage'] as String?)?.isNotEmpty ?? false),
+      proofImageBase64: json['proofImage'] as String?,
       status: (json['status'] as String?) ?? 'verified',
       createdAt:
           DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
@@ -380,10 +401,11 @@ class PaymentData {
   const PaymentData({
     required this.order,
     this.selectedMethod = PaymentMethod.qris,
-    this.selectedChannel = 'GoPay',
+    this.selectedChannel = 'QRIS',
     this.paidAmount,
     this.referenceCode,
     this.proofImage,
+    this.proofBytes,
     this.status = PaymentStatus.pending,
   });
 
@@ -393,6 +415,7 @@ class PaymentData {
   final int? paidAmount;
   final String? referenceCode;
   final XFile? proofImage;
+  final Uint8List? proofBytes;
   final PaymentStatus status;
 
   PaymentData copyWith({
@@ -403,6 +426,7 @@ class PaymentData {
     String? referenceCode,
     bool clearReferenceCode = false,
     XFile? proofImage,
+    Uint8List? proofBytes,
     bool clearProofImage = false,
     PaymentStatus? status,
   }) {
@@ -414,6 +438,7 @@ class PaymentData {
       referenceCode:
           clearReferenceCode ? null : referenceCode ?? this.referenceCode,
       proofImage: clearProofImage ? null : proofImage ?? this.proofImage,
+      proofBytes: clearProofImage ? null : proofBytes ?? this.proofBytes,
       status: status ?? this.status,
     );
   }
