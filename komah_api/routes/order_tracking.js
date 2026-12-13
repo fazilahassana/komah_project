@@ -1,4 +1,11 @@
+const {
+  isFcmReady,
+  formatRupiah,
+  sendTopicNotification,
+} = require('../services/fcm_sender');
+
 const str = (v) => (typeof v === 'string' ? v.trim() : '');
+const FARE_UPDATES_TOPIC = 'komah_fare_updates';
 
 function toTrackingOrderJson(r) {
   return {
@@ -242,6 +249,20 @@ function registerOrderTrackingRoutes(app, getPool, wrap) {
     res.status(201).json(toNotificationJson(rows[0]));
   }));
 
+  app.patch('/notifications/read-all', wrap(async (req, res) => {
+    const pool = getPool();
+    const userId = str(req.body?.userId) || str(req.query.userId);
+    if (userId) {
+      await pool.execute(
+        "UPDATE notifications SET is_read = 1 WHERE user_id = ? OR user_id = 'all'",
+        [userId]
+      );
+    } else {
+      await pool.execute('UPDATE notifications SET is_read = 1');
+    }
+    res.json({ ok: true });
+  }));
+
   app.patch('/notifications/:id/read', wrap(async (req, res) => {
     const pool = getPool();
     const id = decodeURIComponent(req.params.id);
@@ -253,6 +274,79 @@ function registerOrderTrackingRoutes(app, getPool, wrap) {
     await pool.execute('UPDATE notifications SET is_read = 1 WHERE id = ?', [id]);
     const [rows] = await pool.execute('SELECT * FROM notifications WHERE id = ?', [id]);
     res.json(toNotificationJson(rows[0]));
+  }));
+
+  app.get('/fcm/status', wrap(async (req, res) => {
+    res.json({
+      ready: isFcmReady(),
+      topic: FARE_UPDATES_TOPIC,
+    });
+  }));
+
+  app.post('/fcm/fare-changed', wrap(async (req, res) => {
+    const pickup = str(req.body.pickup);
+    const destination = str(req.body.destination);
+    const service = str(req.body.service) || 'Antar Orang';
+    const newFare = Number(req.body.newFare);
+    const oldFareRaw = req.body.oldFare;
+    const oldFare =
+      oldFareRaw !== undefined && oldFareRaw !== null && oldFareRaw !== ''
+        ? Number(oldFareRaw)
+        : null;
+    const distanceNum = Number(req.body.distanceKm);
+    const distanceKm = Number.isFinite(distanceNum) && distanceNum > 0 ? distanceNum : 1.0;
+
+    if (!pickup || !destination || !Number.isFinite(newFare) || newFare <= 0) {
+      return res.status(400).json({
+        message: 'pickup, destination, dan newFare wajib valid.',
+      });
+    }
+
+    if (!isFcmReady()) {
+      return res.status(503).json({
+        ok: false,
+        message: 'Firebase Admin SDK belum aktif di server.',
+      });
+    }
+
+    const distanceLabel = distanceKm.toFixed(1).replace('.', ',');
+    const title = 'Estimasi tarif berubah';
+    const hasOldFare =
+      oldFare !== null && Number.isFinite(oldFare) && oldFare > 0 && oldFare !== newFare;
+    const body = hasOldFare
+      ? `Rute ${pickup} → ${destination} (${distanceLabel} km): tarif ${service} berubah dari ${formatRupiah(oldFare)} menjadi ${formatRupiah(newFare)}.`
+      : `Rute ${pickup} → ${destination} (${distanceLabel} km): estimasi tarif ${service} menjadi ${formatRupiah(newFare)}.`;
+
+    const result = await sendTopicNotification({
+      topic: FARE_UPDATES_TOPIC,
+      title,
+      body,
+      data: {
+        type: 'fareEstimateChanged',
+        modul_asal: 'modul_2',
+        pickup,
+        destination,
+        oldFare: hasOldFare ? String(Math.round(oldFare)) : '',
+        newFare: String(Math.round(newFare)),
+        distanceKm: String(distanceKm),
+        service,
+        title,
+        body,
+      },
+    });
+
+    if (!result.ok) {
+      return res.status(500).json({
+        ok: false,
+        error: result.error,
+      });
+    }
+
+    res.json({
+      ok: true,
+      messageId: result.messageId,
+      topic: FARE_UPDATES_TOPIC,
+    });
   }));
 }
 

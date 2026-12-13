@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
@@ -23,6 +25,11 @@ class NotificationService {
     this.onCampusSpotPayload,
   });
 
+  static const String fareUpdatesTopic = 'komah_fare_updates';
+  static const MethodChannel _soundChannel = MethodChannel(
+    'com.example.komah_project/notification_sound',
+  );
+
   final GlobalKey<NavigatorState> navigatorKey;
   final void Function(RemoteMessage message)? onMessageReceived;
   final void Function(String orderId)? onOrderSelected;
@@ -39,17 +46,26 @@ class NotificationService {
   StreamSubscription<RemoteMessage>? _messageSubscription;
   StreamSubscription<RemoteMessage>? _openedAppSubscription;
   RemoteMessage? _pendingInitialMessage;
+  Map<String, dynamic>? _pendingNativeTapPayload;
   OverlayEntry? _activeBannerEntry;
   Timer? _bannerTimer;
   bool _initialized = false;
 
-  bool get hasPendingInitialMessage => _pendingInitialMessage != null;
+  bool get hasPendingInitialMessage =>
+      _pendingInitialMessage != null || _pendingNativeTapPayload != null;
 
   void consumePendingInitialMessage() {
     final pending = _pendingInitialMessage;
-    if (pending == null) return;
-    _pendingInitialMessage = null;
-    _handleMessageTap(pending);
+    if (pending != null) {
+      _pendingInitialMessage = null;
+      _handleMessageTap(pending);
+      return;
+    }
+    final pendingPayload = _pendingNativeTapPayload;
+    if (pendingPayload != null) {
+      _pendingNativeTapPayload = null;
+      _handlePayloadTap(pendingPayload);
+    }
   }
 
   Future<void> init() async {
@@ -58,18 +74,34 @@ class NotificationService {
     _initialized = true;
 
     try {
+      _soundChannel.setMethodCallHandler(_handleNativeMethodCall);
       await _requestPermission();
       _listenRegistration();
       await _messaging.register();
+      await _subscribeDefaultTopics();
       _listenMessages();
       await _handleInitialMessage();
+      await _checkPendingNativeTap();
     } catch (e) {
       debugPrint('Inisialisasi FCM gagal: $e');
     }
   }
 
+  Future<void> _subscribeDefaultTopics() async {
+    try {
+      await _messaging.subscribeToTopic(fareUpdatesTopic);
+      debugPrint('Terdaftar topik FCM: $fareUpdatesTopic');
+    } catch (e) {
+      debugPrint('Gagal daftar topik FCM: $e');
+    }
+  }
+
   Future<void> _requestPermission() async {
-    final settings = await _messaging.requestPermission();
+    final settings = await _messaging.requestPermission(
+      alert: true,
+      badge: true,
+      sound: true,
+    );
     authorizationStatus.value = settings.authorizationStatus;
     debugPrint('Status izin: ${settings.authorizationStatus}');
   }
@@ -93,7 +125,7 @@ class NotificationService {
       debugPrint('Pesan foreground: ${message.messageId}');
       debugPrint('Data pesan: ${message.data}');
       onMessageReceived?.call(message);
-      _showInAppBanner(message);
+      unawaited(_handleForegroundMessage(message));
     });
 
     _openedAppSubscription?.cancel();
@@ -104,41 +136,79 @@ class NotificationService {
     });
   }
 
+  Future<void> _handleForegroundMessage(RemoteMessage message) async {
+    await _showNativeSystemNotification(message);
+  }
+
+  Future<void> _showNativeSystemNotification(RemoteMessage message) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    final title = message.notification?.title ??
+        (message.data['title'] as String?) ??
+        'Notifikasi baru KOMAH';
+    final body =
+        message.notification?.body ?? (message.data['body'] as String?) ?? '';
+    final data = <String, dynamic>{
+      ...message.data,
+      'title': title,
+      'body': body,
+    };
+    try {
+      await _soundChannel.invokeMethod<void>('showSystemNotification', {
+        'title': title,
+        'body': body,
+        'data': data,
+      });
+    } catch (_) {
+      unawaited(_playNotificationSound());
+      _showInAppBanner(message);
+    }
+  }
+
+  Future<void> _handleNativeMethodCall(MethodCall call) async {
+    if (call.method != 'onNativeNotificationTap') return;
+    final raw = call.arguments;
+    if (raw is! Map) return;
+    final payload = <String, dynamic>{};
+    raw.forEach((key, value) {
+      if (key != null && value != null) {
+        payload[key.toString()] = value;
+      }
+    });
+    _handlePayloadTap(payload);
+  }
+
+  Future<void> _checkPendingNativeTap() async {
+    try {
+      final raw = await _soundChannel.invokeMethod<dynamic>(
+        'consumePendingTapPayload',
+      );
+      if (raw is Map && raw.isNotEmpty) {
+        final payload = <String, dynamic>{};
+        raw.forEach((key, value) {
+          if (key != null && value != null) {
+            payload[key.toString()] = value;
+          }
+        });
+        _pendingNativeTapPayload = payload;
+      }
+    } catch (_) {
+    }
+  }
+
+  Future<void> _playNotificationSound() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _soundChannel.invokeMethod<void>('playDefaultSound');
+    } catch (_) {
+    }
+  }
+
   Future<void> _handleInitialMessage() async {
     final RemoteMessage? initialMessage = await _messaging.getInitialMessage();
     if (initialMessage != null) {
       onMessageReceived?.call(initialMessage);
       _pendingInitialMessage = initialMessage;
     }
-  }
-
-  void showLocalNotificationBanner({
-    BuildContext? context,
-    required String title,
-    required String body,
-    String type = 'fareEstimateChanged',
-    String? orderId,
-    Map<String, dynamic>? payload,
-    bool openNotificationsOnTap = false,
-  }) {
-    final overlayContext =
-        context ?? navigatorKey.currentState?.overlay?.context;
-    if (overlayContext == null) return;
-    _showBannerInternal(
-      overlayContext: overlayContext,
-      title: title,
-      body: body,
-      icon: _isFareChangeType(type)
-          ? Icons.price_change_outlined
-          : Icons.notifications_active_outlined,
-      onTapAction: () {
-        if (openNotificationsOnTap) {
-          navigatorKey.currentState?.pushNamed(AppRoutes.notifications);
-          return;
-        }
-        _navigateByType(type: type, orderId: orderId, data: payload);
-      },
-    );
   }
 
   bool _isFareChangeType(String? type) {
@@ -176,6 +246,39 @@ class NotificationService {
     _bannerTimer = null;
     _activeBannerEntry?.remove();
     _activeBannerEntry = null;
+  }
+
+  void showLocalNotificationBanner({
+    BuildContext? context,
+    required String title,
+    required String body,
+    String? type,
+    String? orderId,
+    Map<String, dynamic>? data,
+    bool openNotificationsOnTap = false,
+  }) {
+    final overlayContext =
+        context ?? navigatorKey.currentState?.overlay?.context;
+    if (overlayContext == null) return;
+    _showBannerInternal(
+      overlayContext: overlayContext,
+      title: title,
+      body: body,
+      icon: _isFareChangeType(type)
+          ? Icons.price_change_outlined
+          : Icons.notifications_active_outlined,
+      onTapAction: () {
+        if (openNotificationsOnTap) {
+          navigatorKey.currentState?.pushNamed(AppRoutes.notifications);
+          return;
+        }
+        _navigateByType(
+          type: type,
+          orderId: orderId,
+          data: data,
+        );
+      },
+    );
   }
 
   void _showBannerInternal({
@@ -322,14 +425,21 @@ class NotificationService {
     );
 
     _activeBannerEntry = entry;
-    overlay.insert(entry);
-    _bannerTimer = Timer(const Duration(seconds: 5), _dismissActiveBanner);
+    void insertNow() {
+      if (_activeBannerEntry != entry) return;
+      overlay.insert(entry);
+      _bannerTimer = Timer(const Duration(seconds: 8), _dismissActiveBanner);
+    }
+
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => insertNow());
+    } else {
+      insertNow();
+    }
   }
 
   void _handleMessageTap(RemoteMessage message) {
-    final String? type = message.data['type'] as String?;
-    final String? orderId =
-        (message.data['orderId'] ?? message.data['itemId']) as String?;
     final payload = <String, dynamic>{
       ...message.data,
       if (message.notification?.title != null && !message.data.containsKey('title'))
@@ -337,6 +447,13 @@ class NotificationService {
       if (message.notification?.body != null && !message.data.containsKey('body'))
         'body': message.notification!.body,
     };
+    _handlePayloadTap(payload);
+  }
+
+  void _handlePayloadTap(Map<String, dynamic> payload) {
+    final String? type = payload['type']?.toString();
+    final String? orderId =
+        (payload['orderId'] ?? payload['itemId'])?.toString();
     _navigateByType(type: type, orderId: orderId, data: payload);
   }
 

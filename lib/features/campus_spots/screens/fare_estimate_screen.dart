@@ -7,8 +7,6 @@ import 'package:komah_project/features/campus_spots/models/fare_estimate.dart';
 import 'package:komah_project/features/campus_spots/providers/campus_spot_provider.dart';
 import 'package:komah_project/features/campus_spots/widgets/category_chip_row.dart';
 import 'package:komah_project/features/campus_spots/widgets/fare_breakdown_card.dart';
-import 'package:komah_project/features/order_tracking/providers/notification_provider.dart';
-import 'package:komah_project/main.dart';
 import 'package:komah_project/routes/app_routes.dart';
 import 'package:provider/provider.dart';
 
@@ -30,36 +28,7 @@ class FareEstimateScreen extends StatelessWidget {
 
   void _onSelectService(BuildContext context, int index) {
     final chosen = _services[index];
-    final spotProvider = context.read<CampusSpotProvider>();
-    final change = spotProvider.changeServiceForEstimate(chosen);
-    if (change == null) return;
-
-    try {
-      final created = context.read<NotificationProvider>().addFareEstimateChanged(
-            pickup: change.current.pickupName,
-            destination: change.current.destinationName,
-            oldFare: change.previousFare,
-            newFare: change.current.estimatedFare,
-            distanceKm: change.current.distanceKm,
-            service: change.current.service,
-          );
-      notificationService.showLocalNotificationBanner(
-        context: context,
-        title: created.title,
-        body: created.body,
-        type: 'fareEstimateChanged',
-        payload: {
-          'type': 'fareEstimateChanged',
-          'pickup': change.current.pickupName,
-          'destination': change.current.destinationName,
-          'service': change.current.service,
-          'distanceKm': '${change.current.distanceKm}',
-          'oldFare': '${change.previousFare}',
-          'newFare': '${change.current.estimatedFare}',
-        },
-      );
-    } catch (_) {
-    }
+    context.read<CampusSpotProvider>().changeServiceForEstimate(chosen);
   }
 
   @override

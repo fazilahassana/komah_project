@@ -114,6 +114,8 @@ class CampusSpotProvider extends ChangeNotifier {
   FareEstimateChange? _pendingEstimateChange;
   FareEstimateNotice? _activeFareNotice;
   String? _fareAlertMessage;
+  String? _lastNotifiedFareSignature;
+  DateTime? _lastNotifiedFareAt;
   bool _isLoading = false;
 
   List<CampusSpot> get allSpots => _allSpots;
@@ -188,6 +190,14 @@ class CampusSpotProvider extends ChangeNotifier {
     if (prevFare != null &&
         _currentEstimate != null &&
         prevFare != _currentEstimate!.estimatedFare) {
+      notifyFareChangeToBackend(
+        pickup: _currentEstimate!.pickupName,
+        destination: _currentEstimate!.destinationName,
+        oldFare: prevFare,
+        newFare: _currentEstimate!.estimatedFare,
+        distanceKm: _currentEstimate!.distanceKm,
+        service: _currentEstimate!.service,
+      );
       return FareEstimateChange(
         previousFare: prevFare,
         current: _currentEstimate!,
@@ -353,6 +363,73 @@ class CampusSpotProvider extends ChangeNotifier {
         previousFare: prev.estimatedFare,
         current: next,
       );
+      notifyFareChangeToBackend(
+        pickup: next.pickupName,
+        destination: next.destinationName,
+        oldFare: prev.estimatedFare,
+        newFare: next.estimatedFare,
+        distanceKm: next.distanceKm,
+        service: next.service,
+      );
+    }
+  }
+
+  void notifyFareChangeToBackend({
+    required String pickup,
+    required String destination,
+    required int oldFare,
+    required int newFare,
+    required double distanceKm,
+    required String service,
+  }) {
+    if (!enableApi || oldFare == newFare) return;
+    final now = DateTime.now();
+    final signature = '$pickup|$destination|$oldFare|$newFare|$service';
+    if (_lastNotifiedFareSignature == signature &&
+        _lastNotifiedFareAt != null &&
+        now.difference(_lastNotifiedFareAt!).inSeconds < 4) {
+      return;
+    }
+    _lastNotifiedFareSignature = signature;
+    _lastNotifiedFareAt = now;
+    unawaited(
+      _postFareChangedFcm(
+        pickup: pickup,
+        destination: destination,
+        oldFare: oldFare,
+        newFare: newFare,
+        distanceKm: distanceKm,
+        service: service,
+      ),
+    );
+  }
+
+  Future<void> _postFareChangedFcm({
+    required String pickup,
+    required String destination,
+    required int oldFare,
+    required int newFare,
+    required double distanceKm,
+    required String service,
+  }) async {
+    try {
+      final uri = Uri.parse('${ApiConfig.baseUrl}/fcm/fare-changed');
+      await http
+          .post(
+            uri,
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'userId': ApiConfig.currentUserId,
+              'pickup': pickup,
+              'destination': destination,
+              'oldFare': oldFare,
+              'newFare': newFare,
+              'distanceKm': distanceKm,
+              'service': service,
+            }),
+          )
+          .timeout(_timeout);
+    } catch (_) {
     }
   }
 

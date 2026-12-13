@@ -7,8 +7,6 @@ import 'package:komah_project/features/campus_spots/models/campus_spot.dart';
 import 'package:komah_project/features/campus_spots/models/fare_estimate.dart';
 import 'package:komah_project/features/campus_spots/models/spot_role.dart';
 import 'package:komah_project/features/campus_spots/providers/campus_spot_provider.dart';
-import 'package:komah_project/features/order_tracking/providers/notification_provider.dart';
-import 'package:komah_project/main.dart';
 import 'package:provider/provider.dart';
 
 import '../data/service_catalog.dart';
@@ -74,10 +72,8 @@ class _OrderFormPageState extends State<OrderFormPage> {
   bool get _isPerson => !_isFood && !_isItem;
 
   static const int _passengers = 1;
-
   int? _lastEstimatedFare;
-  Timer? _routeDebounce;
-  bool _suppressRouteListener = false;
+  Timer? _fareNotifyTimer;
 
   @override
   void initState() {
@@ -117,7 +113,7 @@ class _OrderFormPageState extends State<OrderFormPage> {
 
   @override
   void dispose() {
-    _routeDebounce?.cancel();
+    _fareNotifyTimer?.cancel();
     _pickupController.removeListener(_onRouteFieldChanged);
     _destinationController.removeListener(_onRouteFieldChanged);
     _pickupController.dispose();
@@ -219,56 +215,33 @@ class _OrderFormPageState extends State<OrderFormPage> {
     );
   }
 
-  void _evaluateFareNotification() {
-    final estimate = _computeRouteEstimate();
-    if (estimate == null) return;
-    final prev = _lastEstimatedFare;
-    _lastEstimatedFare = estimate.estimatedFare;
-    if (prev != null && prev != estimate.estimatedFare) {
-      _emitFareEstimateNotification(prev, estimate);
-    }
-  }
-
   void _onRouteFieldChanged() {
-    if (_suppressRouteListener) return;
-    _routeDebounce?.cancel();
-    _routeDebounce = Timer(
-      const Duration(milliseconds: 600),
-      () {
-        if (mounted) _evaluateFareNotification();
-      },
-    );
+    final next = _computeRouteEstimate();
+    if (next != null) {
+      final prev = _lastEstimatedFare;
+      if (prev != null && prev != next.estimatedFare) {
+        _lastEstimatedFare = next.estimatedFare;
+        _fareNotifyTimer?.cancel();
+        _fareNotifyTimer = Timer(const Duration(milliseconds: 900), () {
+          if (!mounted) return;
+          try {
+            context.read<CampusSpotProvider>().notifyFareChangeToBackend(
+                  pickup: next.pickupName,
+                  destination: next.destinationName,
+                  oldFare: prev,
+                  newFare: next.estimatedFare,
+                  distanceKm: next.distanceKm,
+                  service: next.service,
+                );
+          } catch (_) {
+          }
+        });
+      } else {
+        _lastEstimatedFare = next.estimatedFare;
+      }
+    }
     if (mounted) {
       setState(() {});
-    }
-  }
-
-  void _emitFareEstimateNotification(int oldFare, FareEstimate current) {
-    try {
-      final created = context.read<NotificationProvider>().addFareEstimateChanged(
-            pickup: current.pickupName,
-            destination: current.destinationName,
-            oldFare: oldFare,
-            newFare: current.estimatedFare,
-            distanceKm: current.distanceKm,
-            service: current.service,
-          );
-      notificationService.showLocalNotificationBanner(
-        context: context,
-        title: created.title,
-        body: created.body,
-        type: 'fareEstimateChanged',
-        payload: {
-          'type': 'fareEstimateChanged',
-          'pickup': current.pickupName,
-          'destination': current.destinationName,
-          'service': current.service,
-          'distanceKm': '${current.distanceKm}',
-          'oldFare': '$oldFare',
-          'newFare': '${current.estimatedFare}',
-        },
-      );
-    } catch (_) {
     }
   }
 
@@ -341,7 +314,6 @@ class _OrderFormPageState extends State<OrderFormPage> {
 
   Future<void> _openCampusSpots() async {
     FocusScope.of(context).unfocus();
-    final prevFareBefore = _computeRouteEstimate()?.estimatedFare ?? _lastEstimatedFare;
     try {
       context.read<CampusSpotProvider>()
         ..setActiveService(_service)
@@ -351,32 +323,13 @@ class _OrderFormPageState extends State<OrderFormPage> {
     final result = await Navigator.pushNamed(context, AppRoutes.campusSpots);
     if (!mounted || result is! LocationSelectionResult) return;
 
-    _routeDebounce?.cancel();
-    _suppressRouteListener = true;
     if (result.role == SpotRole.pickup && !_isFood) {
       _pickupController.text = result.spot.name;
+      _snack('Lokasi jemput diisi: ${result.spot.name}');
     } else {
       _destinationController.text = result.spot.name;
-    }
-    _suppressRouteListener = false;
-
-    final nextEstimate = _computeRouteEstimate();
-    if (nextEstimate != null) {
-      _lastEstimatedFare = nextEstimate.estimatedFare;
-      if (prevFareBefore != null && prevFareBefore != nextEstimate.estimatedFare) {
-        _emitFareEstimateNotification(prevFareBefore, nextEstimate);
-      } else {
-        _snack(
-          result.role == SpotRole.pickup && !_isFood
-              ? 'Lokasi jemput diisi: ${result.spot.name}'
-              : '${_isFood ? 'Lokasi pengantaran' : 'Tujuan'} diisi: ${result.spot.name}',
-        );
-      }
-    } else {
       _snack(
-        result.role == SpotRole.pickup && !_isFood
-            ? 'Lokasi jemput diisi: ${result.spot.name}'
-            : '${_isFood ? 'Lokasi pengantaran' : 'Tujuan'} diisi: ${result.spot.name}',
+        '${_isFood ? 'Lokasi pengantaran' : 'Tujuan'} diisi: ${result.spot.name}',
       );
     }
     setState(() {});
@@ -598,7 +551,6 @@ class _OrderFormPageState extends State<OrderFormPage> {
                   enabled: !_saving,
                   onChanged: (v) {
                     setState(() => _canteen = v);
-                    _evaluateFareNotification();
                   },
                 ),
                 const SizedBox(height: 18),

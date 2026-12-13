@@ -44,9 +44,13 @@ class _NotificationScreenState extends State<NotificationScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final provider = context.read<NotificationProvider>();
+      provider.markAllAsRead();
+      await provider.loadNotifications();
       if (mounted) {
-        context.read<NotificationProvider>().loadNotifications();
+        provider.markAllAsRead();
       }
     });
   }
@@ -167,31 +171,6 @@ class _NotificationScreenState extends State<NotificationScreen> {
                   authStatus == AuthorizationStatus.provisional,
               installationId: fid,
               onCopyId: fid == null ? null : () => _copyInstallationId(context, fid),
-              onTestFareNotification: () {
-                final created =
-                    context.read<NotificationProvider>().addFareEstimateChanged(
-                          pickup: 'Fakultas Teknologi Informasi',
-                          destination: 'Perpustakaan Pusat',
-                          oldFare: 8000,
-                          newFare: 10000,
-                          distanceKm: 1.5,
-                        );
-                notificationService.showLocalNotificationBanner(
-                  context: context,
-                  title: created.title,
-                  body: created.body,
-                  type: 'fareEstimateChanged',
-                  payload: const {
-                    'type': 'fareEstimateChanged',
-                    'pickup': 'Fakultas Teknologi Informasi',
-                    'destination': 'Perpustakaan Pusat',
-                    'service': 'Antar Orang',
-                    'distanceKm': '1.5',
-                    'oldFare': '8000',
-                    'newFare': '10000',
-                  },
-                );
-              },
             );
           },
         );

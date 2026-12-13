@@ -764,6 +764,9 @@ void main() {
     expect(provider.items.first.type, NotificationType.orderCompleted);
     expect(provider.items[1].id, 'msg-1');
     expect(provider.items[1].type, NotificationType.driverArrived);
+    expect(provider.hasUnread, isTrue);
+    provider.markAllAsRead();
+    expect(provider.hasUnread, isFalse);
   });
 
   testWidgets('FCM - NotificationScreen renders incoming notification and FcmStatusCard FID',
@@ -926,28 +929,32 @@ void main() {
     expect(provider.items.first.title, 'Estimasi tarif berubah');
   });
 
-  testWidgets('Modul 2 - NotificationScreen triggers fare notification and navigates to FareEstimateScreen',
+  testWidgets('Modul 2 - NotificationScreen displays incoming FCM fare notification and navigates to FareEstimateScreen',
       (WidgetTester tester) async {
     await tester.pumpWidget(
       _buildTestApp(
-        initialNotifications: OrderTrackingDummyData.notifications(),
+        initialNotifications: [
+          ...OrderTrackingDummyData.notifications(),
+          const AppNotification(
+            id: 'fcm-fare-1',
+            title: 'Estimasi tarif berubah',
+            body:
+                'Rute Fakultas Teknologi Informasi → Perpustakaan Pusat (1,5 km): tarif Antar Orang berubah dari Rp8.000 menjadi Rp10.000.',
+            timeLabel: 'Baru saja',
+            type: NotificationType.fareEstimateChanged,
+            orderId: '',
+            sourceModule: 'modul_2',
+          ),
+        ],
         home: const NotificationScreen(),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Estimasi tarif berubah'), findsNothing);
-    await tester.scrollUntilVisible(find.text('Simulasi Tarif Berubah'), 120);
-    await tester.tap(find.text('Simulasi Tarif Berubah'));
-    await tester.pump(const Duration(milliseconds: 350));
-
-    expect(find.text('Estimasi tarif berubah'), findsWidgets);
+    expect(find.text('Simulasi Tarif Berubah'), findsNothing);
+    expect(find.text('Estimasi tarif berubah'), findsOneWidget);
     expect(find.text('Modul 2 • Estimasi Tarif'), findsNothing);
 
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
-
-    await tester.scrollUntilVisible(find.text('Estimasi tarif berubah'), -120);
     await tester.tap(find.text('Estimasi tarif berubah'));
     await tester.pumpAndSettle();
 

@@ -17,8 +17,6 @@ import 'package:komah_project/features/campus_spots/widgets/spot_not_found.dart'
 import 'package:komah_project/features/campus_spots/widgets/spot_search_field.dart';
 import 'package:komah_project/features/campus_spots/widgets/spot_section_header.dart';
 import 'package:komah_project/features/favorite_address/screens/map_picker_screen.dart';
-import 'package:komah_project/features/order_tracking/providers/notification_provider.dart';
-import 'package:komah_project/main.dart';
 import 'package:komah_project/utils/location_helper.dart';
 import 'package:provider/provider.dart';
 
@@ -102,37 +100,6 @@ class _CampusSpotScreenState extends State<CampusSpotScreen> {
     );
   }
 
-  void _notifyIfFareChanged(BuildContext context, CampusSpotProvider provider) {
-    final change = provider.consumeEstimateChange();
-    if (change == null) return;
-    try {
-      final created = context.read<NotificationProvider>().addFareEstimateChanged(
-            pickup: change.current.pickupName,
-            destination: change.current.destinationName,
-            oldFare: change.previousFare,
-            newFare: change.current.estimatedFare,
-            distanceKm: change.current.distanceKm,
-            service: change.current.service,
-          );
-      notificationService.showLocalNotificationBanner(
-        context: context,
-        title: created.title,
-        body: created.body,
-        type: 'fareEstimateChanged',
-        payload: {
-          'type': 'fareEstimateChanged',
-          'pickup': change.current.pickupName,
-          'destination': change.current.destinationName,
-          'service': change.current.service,
-          'distanceKm': '${change.current.distanceKm}',
-          'oldFare': '${change.previousFare}',
-          'newFare': '${change.current.estimatedFare}',
-        },
-      );
-    } catch (_) {
-    }
-  }
-
   Future<void> _openRolePicker(BuildContext context) async {
     FocusScope.of(context).unfocus();
     final provider = context.read<CampusSpotProvider>();
@@ -142,7 +109,6 @@ class _CampusSpotScreenState extends State<CampusSpotScreen> {
     final role = await _askRole(context, selected.name);
     if (!context.mounted || role == null) return;
     final result = provider.confirmRole(role);
-    _notifyIfFareChanged(context, provider);
     Navigator.pop(context, result);
   }
 
@@ -186,7 +152,6 @@ class _CampusSpotScreenState extends State<CampusSpotScreen> {
               ? 'Lokasi jaringan saat ini'
               : 'Lokasi GPS saat ini',
         );
-    _notifyIfFareChanged(context, provider);
     Navigator.pop(context, result);
   }
 
@@ -214,7 +179,6 @@ class _CampusSpotScreenState extends State<CampusSpotScreen> {
           longitude: lng,
           subtitle: source == 'gps' ? 'Lokasi GPS dari Peta' : 'Pin pada Peta',
         );
-    _notifyIfFareChanged(context, provider);
     Navigator.pop(context, result);
   }
 

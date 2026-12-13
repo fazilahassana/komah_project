@@ -153,6 +153,30 @@ class NotificationProvider extends ChangeNotifier {
     }
   }
 
+  void markAllAsRead() {
+    var changed = false;
+    for (var i = 0; i < _items.length; i++) {
+      if (!_items[i].isRead) {
+        _items[i] = _items[i].copyWith(isRead: true);
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    notifyListeners();
+    if (enableApi) {
+      unawaited(_markAllAsReadRemote());
+    }
+  }
+
+  Future<void> _markAllAsReadRemote() async {
+    try {
+      final uri = Uri.parse('${ApiConfig.baseUrl}/notifications/read-all')
+          .replace(queryParameters: {'userId': ApiConfig.currentUserId});
+      await http.patch(uri).timeout(_timeout);
+    } catch (_) {
+    }
+  }
+
   void markAsRead(String id) {
     final index = _items.indexWhere((item) => item.id == id);
     if (index == -1 || _items[index].isRead) return;
